@@ -1178,6 +1178,9 @@
       "deletetemporaryfile": "删除网络图片临时文件失败：{}"
     }
   },
+  "page": {
+    "isclose": "是否关闭"
+  },
   "tenant": {
     "mcp": {
       "mail": {

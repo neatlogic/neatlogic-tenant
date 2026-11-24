@@ -1178,6 +1178,9 @@
       "deletetemporaryfile": "Failed to delete the temporary network image file: {}"
     }
   },
+  "page": {
+    "isclose": "Whether To Close"
+  },
   "tenant": {
     "mcp": {
       "mail": {
