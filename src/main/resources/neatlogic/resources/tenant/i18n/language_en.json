@@ -204,12 +204,6 @@
     "activedatasourceapi": {
       "getname": "Activate data warehouse data source"
     },
-    "adddocumentonlineconfigapi": {
-      "getname": "Add mapping relationship between online help documents and module menus"
-    },
-    "deletedocumentonlineconfigapi": {
-      "getname": "Delete the mapping relationship between online help documents and module menus"
-    },
     "executedatasourceapi": {
       "getname": "Perform data warehouse data source data synchronization"
     },
@@ -217,19 +211,18 @@
       "getname": "Export online help document configuration file"
     },
     "getdocumentonlineapi": {
-      "getname": "Obtain a single online help document"
+      "getname": "Obtain a single online help document",
+      "relateddocumentlist": "Help documents referenced in the article"
     },
     "getdocumentonlinedirectoryapi": {
       "getname": "Online Help Document Directory"
     },
     "getdocumentonlinelistapi": {
+      "extendedsummary": "Whether to return a longer document summary",
       "getname": "Query the list of online help documents"
     },
     "getdocumentonlinetablelistapi": {
       "getname": "Display document list grouped by first level directory"
-    },
-    "getdocumentonlineunclassifiedlistapi": {
-      "getname": "Query the list of unclassified online help documents"
     },
     "importdocumentonlinejarapi": {
       "getname": "Import online help document jar package"
@@ -239,9 +232,6 @@
     },
     "loaddocumentonlinewithinwarapi": {
       "getname": "Load online documents from within the war package"
-    },
-    "savedocumentonlineconfigapi": {
-      "getname": "Save the mapping relationship between online help documents and module menus"
     },
     "searchdatasourceapi": {
       "getname": "Query Data Warehouse Data Source"

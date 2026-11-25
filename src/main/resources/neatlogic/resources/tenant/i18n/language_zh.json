@@ -204,12 +204,6 @@
     "activedatasourceapi": {
       "getname": "激活数据仓库数据源"
     },
-    "adddocumentonlineconfigapi": {
-      "getname": "添加在线帮助文档与模块菜单的映射关系"
-    },
-    "deletedocumentonlineconfigapi": {
-      "getname": "删除在线帮助文档与模块菜单的映射关系"
-    },
     "executedatasourceapi": {
       "getname": "执行数据仓库数据源数据同步"
     },
@@ -217,19 +211,18 @@
       "getname": "导出在线帮助文档配置文件"
     },
     "getdocumentonlineapi": {
-      "getname": "获取单个在线帮助文档"
+      "getname": "获取单个在线帮助文档",
+      "relateddocumentlist": "正文引用的帮助文档列表"
     },
     "getdocumentonlinedirectoryapi": {
       "getname": "在线帮助文档目录"
     },
     "getdocumentonlinelistapi": {
+      "extendedsummary": "是否返回较长的文档摘要",
       "getname": "查询在线帮助文档列表"
     },
     "getdocumentonlinetablelistapi": {
       "getname": "按第一层目录分组显示文档列表"
-    },
-    "getdocumentonlineunclassifiedlistapi": {
-      "getname": "查询未分类的在线帮助文档列表"
     },
     "importdocumentonlinejarapi": {
       "getname": "导入在线帮助文档jar包"
@@ -239,9 +232,6 @@
     },
     "loaddocumentonlinewithinwarapi": {
       "getname": "从war包内部加载在线文档"
-    },
-    "savedocumentonlineconfigapi": {
-      "getname": "保存在线帮助文档与模块菜单的映射关系"
     },
     "searchdatasourceapi": {
       "getname": "查询数据仓库数据源"

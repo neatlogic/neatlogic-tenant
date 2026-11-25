@@ -23,11 +23,15 @@ import neatlogic.framework.documentonline.util.DocumentOnlineManager;
 import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
+import neatlogic.framework.util.FileSafeUtil;
 import neatlogic.framework.util.RegexUtils;
-import neatlogic.module.tenant.service.documentonline.DocumentOnlineService;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.Image;
+import org.commonmark.node.Link;
+import org.commonmark.parser.Parser;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
@@ -35,7 +39,12 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.io.StringWriter;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 
 @Service
@@ -57,7 +66,8 @@ public class GetDocumentOnlineApi extends PrivateApiComponentBase {
             @Param(name = "filePath", type = ApiParamType.STRING, isRequired = true, desc = "common.filepath")
     })
     @Output({
-            @Param(explode = DocumentOnlineVo.class, desc = "term.framework.documentonlineinfo")
+            @Param(explode = DocumentOnlineVo.class, desc = "term.framework.documentonlineinfo"),
+            @Param(name = "relatedDocumentList", type = ApiParamType.JSONARRAY, desc = "nmtad.getdocumentonlineapi.relateddocumentlist")
     })
     @Description(desc = "nmtad.getdocumentonlineapi.getname")
     @Override
@@ -89,12 +99,65 @@ public class GetDocumentOnlineApi extends PrivateApiComponentBase {
         documentOnlineVo.setContent(replaceImagePath(content, filePath));
         documentOnlineVo.setFileName(filename);
         documentOnlineVo.setUpwardNameList(directory.getUpwardNameList());
+        documentOnlineVo.setRelatedDocumentList(getRelatedDocuments(content, withinJarAbsoluteFilePath));
         return documentOnlineVo;
     }
 
     @Override
     public String getToken() {
         return "documentonline/get";
+    }
+
+    /** 从 Markdown 正文提取指向已加载帮助文档的链接，按首次引用排序。 */
+    private List<DocumentOnlineVo> getRelatedDocuments(String content, String sourcePath) {
+        Map<String, DocumentOnlineVo> documents = new LinkedHashMap<>();
+        Parser.builder().build().parse(content).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Link link) {
+                DocumentOnlineVo document = resolveRelatedDocument(link.getDestination(), sourcePath);
+                if (document != null) {
+                    documents.putIfAbsent(document.getFilePath(), document);
+                }
+            }
+
+            @Override
+            public void visit(Image image) {
+                // 图片说明不会渲染为可打开的正文链接。
+            }
+        });
+        return new ArrayList<>(documents.values());
+    }
+
+    /** 以当前文档为基准解析相对链接，用文档索引返回实际的资源地址。 */
+    private DocumentOnlineVo resolveRelatedDocument(String destination, String sourcePath) {
+        if (StringUtils.isBlank(destination)) {
+            return null;
+        }
+        try {
+            String linkPath = URLDecoder.decode(StringUtils.substringBefore(destination, "#").replace("+", "%2B"), StandardCharsets.UTF_8);
+            if (!StringUtils.endsWithIgnoreCase(linkPath, ".md") || linkPath.startsWith("/") || linkPath.contains(":")) {
+                return null;
+            }
+            String path = FilenameUtils.normalize(StringUtils.substringBeforeLast(sourcePath, "/") + "/" + linkPath, true);
+            if (sourcePath.equals(path) || !FileSafeUtil.isSafeClasspathResourcePath(path, "neatlogic/")) {
+                return null;
+            }
+            DocumentOnlineDirectoryVo related = DocumentOnlineManager.getDocumentOnlineDirectoryByFilePath(path);
+            if (related == null || !related.getIsFile()) {
+                return null;
+            }
+            DocumentOnlineVo document = new DocumentOnlineVo();
+            document.setFileName(related.getName());
+            document.setFilePath(related.getFilePath());
+            String anchorPoint = StringUtils.substringAfter(destination, "#");
+            if (StringUtils.isNotBlank(anchorPoint)) {
+                document.setAnchorPoint(URLDecoder.decode(anchorPoint.replace("+", "%2B"), StandardCharsets.UTF_8));
+            }
+            return document;
+        } catch (IllegalArgumentException ex) {
+            // 单条链接的编码错误不影响正文和其余引用。
+            return null;
+        }
     }
 
     /**
