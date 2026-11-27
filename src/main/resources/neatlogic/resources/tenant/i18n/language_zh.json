@@ -741,6 +741,11 @@
     }
   },
   "nmtas": {
+    "deleteserverapi": {
+      "getname": "删除停机服务器节点",
+      "currentserver": "不能删除当前处理请求的服务器节点“{0}”",
+      "onlystopped": "服务器节点“{0}”当前不是停机状态，不能删除，请刷新列表后重试"
+    },
     "getserverlistapi": {
       "getname": "获取服务器信息列表"
     },
