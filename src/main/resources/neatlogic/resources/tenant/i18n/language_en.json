@@ -742,9 +742,7 @@
   },
   "nmtas": {
     "deleteserverapi": {
-      "getname": "Delete a stopped server node",
-      "currentserver": "Cannot delete server node {0}, which is handling the current request",
-      "onlystopped": "Server node {0} is not stopped and cannot be deleted. Refresh the list and try again"
+      "getname": "Delete a stopped server node"
     },
     "getserverlistapi": {
       "getname": "Obtain a list of server information"
