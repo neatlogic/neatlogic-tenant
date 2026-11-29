@@ -67,7 +67,7 @@ public class UpdateLoggerLevelApi extends PrivateApiComponentBase {
         if (Objects.equals(serverId, Config.SCHEDULE_SERVER_ID)) {
             String level = paramObj.getString("level");
             LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
-            ch.qos.logback.classic.Logger logger = loggerContext.getLogger("neatlogic");
+            ch.qos.logback.classic.Logger logger = loggerContext.getLogger("ROOT");
             logger.setLevel(Level.toLevel(level));
             JSONObject resultObj = new JSONObject();
             resultObj.put("level", logger.getLevel().levelStr);
