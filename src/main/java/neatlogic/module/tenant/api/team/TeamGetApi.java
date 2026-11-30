@@ -88,8 +88,8 @@ public class TeamGetApi extends PrivateApiComponentBase {
         int userCount = teamMapper.searchUserCountByTeamUuid(team.getUuid());
         teamVo.setUserCount(userCount);
         int isEdit = jsonObj.getIntValue("isEdit");
-        List<String> pathNameList = teamService.getParentPathList(team);
-        if (isEdit == 1 && CollectionUtils.isNotEmpty(pathNameList)) {
+        List<String> pathNameList = teamService.getParentPathList(teamVo);
+        if (isEdit == 1) {//  && CollectionUtils.isNotEmpty(pathNameList)
             pathNameList = pathNameList.subList(0, pathNameList.size() - 1);
         }
 //        List<String> pathNameList = new ArrayList<>();
