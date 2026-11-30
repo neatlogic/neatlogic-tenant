@@ -741,6 +741,9 @@
     }
   },
   "nmtas": {
+    "deleteserverapi": {
+      "getname": "删除停机服务器节点"
+    },
     "getserverlistapi": {
       "getname": "获取服务器信息列表"
     },

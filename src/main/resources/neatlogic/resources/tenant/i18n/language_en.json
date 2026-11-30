@@ -741,6 +741,9 @@
     }
   },
   "nmtas": {
+    "deleteserverapi": {
+      "getname": "Delete a stopped server node"
+    },
     "getserverlistapi": {
       "getname": "Obtain a list of server information"
     },
