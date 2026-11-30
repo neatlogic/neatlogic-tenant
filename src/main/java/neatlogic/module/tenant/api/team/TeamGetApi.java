@@ -23,6 +23,7 @@ import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import neatlogic.framework.service.TeamService;
+import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
@@ -87,8 +88,8 @@ public class TeamGetApi extends PrivateApiComponentBase {
         int userCount = teamMapper.searchUserCountByTeamUuid(team.getUuid());
         teamVo.setUserCount(userCount);
         int isEdit = jsonObj.getIntValue("isEdit");
-        List<String> pathNameList = teamService.getParentPathList(team);
-        if (isEdit == 1) {
+        List<String> pathNameList = teamService.getParentPathList(teamVo);
+        if (isEdit == 1 && CollectionUtils.isNotEmpty(pathNameList)) {
             pathNameList = pathNameList.subList(0, pathNameList.size() - 1);
         }
 //        List<String> pathNameList = new ArrayList<>();
