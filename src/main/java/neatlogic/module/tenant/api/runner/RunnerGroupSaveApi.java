@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** 处理 Runner 分组的创建和编辑。 */
 @Service
 @Transactional
 @AuthAction(action = RUNNER_MODIFY.class)
@@ -75,6 +76,7 @@ public class RunnerGroupSaveApi extends PrivateApiComponentBase {
     }
 
 
+    /** 保存 Runner 组及其网段、标签和成员关系。 */
     @Input({
             @Param(name = "id", type = ApiParamType.LONG, desc = "id"),
             @Param(name = "name", type = ApiParamType.STRING, isRequired = true, desc = "nmtar.runnergroupsaveapi.input.param.desc.name"),
@@ -160,7 +162,8 @@ public class RunnerGroupSaveApi extends PrivateApiComponentBase {
         runnerMapper.deleteRunnerGroupRunnerByGroupId(id);
         if (CollectionUtils.isNotEmpty(runnerArray)) {
             runnerVoList = runnerArray.toJavaList(RunnerVo.class);
-            List<Long> runnerIdList = runnerVoList.stream().map(RunnerVo::getId).collect(Collectors.toList());
+            // 同一 Runner 在组内只有一条成员关系。
+            List<Long> runnerIdList = runnerVoList.stream().map(RunnerVo::getId).distinct().collect(Collectors.toList());
             if (CollectionUtils.isNotEmpty(runnerIdList)) {
                 runnerMapper.insertRunnerGroupRunnerByRunnerIdListAndGroupId(runnerIdList, groupId);
             }
