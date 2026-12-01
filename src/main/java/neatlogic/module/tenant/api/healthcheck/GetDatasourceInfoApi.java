@@ -13,17 +13,18 @@
 package neatlogic.module.tenant.api.healthcheck;
 
 import com.alibaba.fastjson.JSONObject;
+import com.zaxxer.hikari.HikariConfigMXBean;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.ADMIN;
+import neatlogic.framework.common.constvalue.ApiParamType;
+import neatlogic.framework.common.util.StringUtil;
 import neatlogic.framework.dto.healthcheck.DataSourceInfoVo;
-import neatlogic.framework.restful.annotation.Description;
-import neatlogic.framework.restful.annotation.OperationType;
-import neatlogic.framework.restful.annotation.Output;
-import neatlogic.framework.restful.annotation.Param;
+import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import neatlogic.framework.store.mysql.DatasourceManager;
 import neatlogic.framework.store.mysql.NeatLogicBasicDataSource;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -47,24 +48,23 @@ public class GetDatasourceInfoApi extends PrivateApiComponentBase {
     }
 
 
+    @Input({
+        @Param(name = "poolName", type = ApiParamType.STRING, desc = "连接池名称")
+    })
     @Output({
             @Param(explode = DataSourceInfoVo.class),
     })
     @Description(desc = "获取数据源信息接口")
     @Override
     public Object myDoService(JSONObject paramObj) throws Exception {
-        NeatLogicBasicDataSource datasource = DatasourceManager.getDatasource();
-        DataSourceInfoVo dataSourceInfoVo = new DataSourceInfoVo();
-        dataSourceInfoVo.setDatabase(DatasourceManager.getDatabaseId());
-        dataSourceInfoVo.setDatabaseVersion(DatasourceManager.getDatabaseVersion());
-        dataSourceInfoVo.setPoolName(datasource.getPoolName());
-        if (datasource.getHikariPoolMXBean() != null) {
-            dataSourceInfoVo.setIdleConnections(datasource.getHikariPoolMXBean().getIdleConnections());
-            dataSourceInfoVo.setActiveConnections(datasource.getHikariPoolMXBean().getActiveConnections());
-            dataSourceInfoVo.setThreadsAwaitingConnection(datasource.getHikariPoolMXBean().getThreadsAwaitingConnection());
-            dataSourceInfoVo.setTotalConnections(datasource.getHikariPoolMXBean().getTotalConnections());
+        NeatLogicBasicDataSource datasource = null;
+        String poolName = paramObj.getString("poolName");
+        if (StringUtils.isNotBlank(poolName)) {
+            datasource = DatasourceManager.getDatasourceByPoolName(poolName);
+        } else {
+            datasource = DatasourceManager.getDatasource();
         }
-        return dataSourceInfoVo;
+        return DatasourceManager.getDataSourceInfo(datasource);
     }
 
 

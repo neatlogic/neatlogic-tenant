@@ -20,6 +20,7 @@ import neatlogic.framework.auth.label.NoAuth;
 import neatlogic.framework.common.constvalue.ApiParamType;
 import neatlogic.framework.common.dto.BasePageVo;
 import neatlogic.framework.common.util.PageUtil;
+import neatlogic.framework.documentonline.dto.DocumentOnlineConfigVo;
 import neatlogic.framework.documentonline.dto.DocumentOnlineDirectoryVo;
 import neatlogic.framework.documentonline.dto.DocumentOnlineVo;
 import neatlogic.framework.documentonline.util.DocumentOnlineManager;
@@ -58,12 +59,14 @@ public class GetDocumentOnlineListApi extends PrivateApiComponentBase {
             @Param(name = "upwardNameList", type = ApiParamType.JSONARRAY, desc = "common.upwardnamelist"),
             @Param(name = "moduleGroup", type = ApiParamType.STRING, desc = "common.modulegroup"),
             @Param(name = "menu", type = ApiParamType.STRING, desc = "common.menu"),
+            @Param(name = "extendedSummary", type = ApiParamType.BOOLEAN, desc = "nmtad.getdocumentonlinelistapi.extendedsummary"),
             @Param(name = "currentPage", type = ApiParamType.INTEGER, desc = "common.currentpage"),
             @Param(name = "pageSize", type = ApiParamType.INTEGER, desc = "common.pagesize")
     })
     @Output({
             @Param(explode = BasePageVo.class),
-            @Param(name = "tbodyList", explode = DocumentOnlineVo[].class, desc = "common.tbodylist")
+            @Param(name = "tbodyList", explode = DocumentOnlineVo[].class, desc = "common.tbodylist"),
+            @Param(name = "primaryDocument", type = ApiParamType.JSONOBJECT, desc = "term.framework.documentonlineinfo")
     })
     @Description(desc = "nmtad.getdocumentonlinelistapi.getname")
     @Override
@@ -110,9 +113,17 @@ public class GetDocumentOnlineListApi extends PrivateApiComponentBase {
         if (CollectionUtils.isEmpty(tbodyList)) {
             return TableResultUtil.getResult(tbodyList, basePageVo);
         }
+        JSONObject primaryDocument = null;
+        if (StringUtils.isNoneBlank(moduleGroup, menu)) {
+            primaryDocument = findPrimaryDocument(tbodyList, moduleGroup, menu);
+        }
         basePageVo.setRowNum(tbodyList.size());
         tbodyList = PageUtil.subList(tbodyList, basePageVo);
-        // 遍历当前页中列表的所有文档，加载文档前120个字符内容
+        // 卡片需要更长的摘要，其他调用方沿用现有摘要长度。
+        int summaryLength = 120;
+        if (paramObj.getBooleanValue("extendedSummary")) {
+            summaryLength = 400;
+        }
         ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         for (DocumentOnlineVo tbody : tbodyList) {
             String locationPattern = DocumentOnlineManager.getResourceLocationPatternByFilePath(tbody.getFilePath());
@@ -120,10 +131,46 @@ public class GetDocumentOnlineListApi extends PrivateApiComponentBase {
             if (!resource.exists()) {
                 continue;
             }
-            String content = DocumentOnlineManager.interceptsSpecifiedNumberOfCharacters(resource.getInputStream(), 0, 120);
+            String content = DocumentOnlineManager.interceptsSpecifiedNumberOfCharacters(resource.getInputStream(), 0, summaryLength);
             tbody.setContent(content);
         }
-        return TableResultUtil.getResult(tbodyList, basePageVo);
+        JSONObject result = TableResultUtil.getResult(tbodyList, basePageVo);
+        if (primaryDocument != null) {
+            result.put("primaryDocument", primaryDocument);
+        }
+        return result;
+    }
+
+    /** 在分页前确定路由直达目标。多个显式主文档存在冲突时，由用户从列表选择。 */
+    private JSONObject findPrimaryDocument(List<DocumentOnlineVo> documents, String moduleGroup, String menu) {
+        DocumentOnlineVo primaryDocument = null;
+        String anchorPoint = null;
+        for (DocumentOnlineVo document : documents) {
+            for (DocumentOnlineConfigVo config : document.getConfigList()) {
+                if (!Boolean.TRUE.equals(config.getPrimary())
+                        || !moduleGroup.equals(config.getModuleGroup()) || !menu.equals(config.getMenu())) {
+                    continue;
+                }
+                if (primaryDocument != null) {
+                    return null;
+                }
+                primaryDocument = document;
+                anchorPoint = config.getAnchorPoint();
+            }
+        }
+        if (primaryDocument == null) {
+            if (documents.size() != 1) {
+                return null;
+            }
+            primaryDocument = documents.get(0);
+            anchorPoint = primaryDocument.getAnchorPoint();
+        }
+        JSONObject target = new JSONObject();
+        target.put("filePath", primaryDocument.getFilePath());
+        if (StringUtils.isNotBlank(anchorPoint)) {
+            target.put("anchorPoint", anchorPoint);
+        }
+        return target;
     }
 
     @Override

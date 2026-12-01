@@ -59,8 +59,9 @@ public class ExportDocumentOnlineConfigApi extends PrivateBinaryStreamApiCompone
         for (DocumentOnlineVo documentOnlineVo : allFileList) {
             List<DocumentOnlineConfigVo> configList = documentOnlineVo.getConfigList();
             for (DocumentOnlineConfigVo configVo : configList) {
-                configVo.setSource(null);
-                allList.add(configVo);
+                DocumentOnlineConfigVo exportConfig = new DocumentOnlineConfigVo(configVo);
+                exportConfig.setSource(null);
+                allList.add(exportConfig);
             }
         }
         response.setContentType("application/octet-stream");
