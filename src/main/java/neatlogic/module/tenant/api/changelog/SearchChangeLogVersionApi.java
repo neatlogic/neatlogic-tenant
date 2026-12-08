@@ -19,7 +19,7 @@ import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import neatlogic.framework.util.TimeUtil;
-import org.apache.commons.collections4.CollectionUtils;
+import neatlogic.module.tenant.util.CommercialModulePackage;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
@@ -27,7 +27,6 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Service;
 
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -54,7 +53,7 @@ public class SearchChangeLogVersionApi extends PrivateApiComponentBase {
     @Override
     public Object myDoService(JSONObject paramObj) throws Exception {
         JSONObject result = new JSONObject();
-        List<String> list = new ArrayList<>();
+        List<String> versions = new ArrayList<>();
         int startTimeStart = 0;
         int startTimeEnd = 0;
         if (paramObj.containsKey("startTime") && MapUtils.isNotEmpty(paramObj.getJSONObject("startTime"))) {
@@ -65,26 +64,26 @@ public class SearchChangeLogVersionApi extends PrivateApiComponentBase {
             }
         }
 
-        ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
-        Resource[] resources = resolver.getResources("classpath*:neatlogic/resources/" + paramObj.getString("moduleId") + "/changelog/*/");
-        for (Resource resource : resources) {
-            String fileName = resource.getURL().getPath().substring(0, resource.getURL().getPath().lastIndexOf("/"));
-            String version = fileName.substring(fileName.lastIndexOf("/") + 1);
+        String moduleId = paramObj.getString("moduleId");
+        if (CommercialModulePackage.isExtensionId(moduleId)) {
+            versions.addAll(CommercialModulePackage.getChangelogs(moduleId).keySet());
+        } else {
+            ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            Resource[] resources = resolver.getResources("classpath*:neatlogic/resources/" + moduleId + "/changelog/*/");
+            for (Resource resource : resources) {
+                String path = resource.getURL().getPath();
+                String directory = path.substring(0, path.lastIndexOf('/'));
+                versions.add(directory.substring(directory.lastIndexOf('/') + 1));
+            }
+        }
+        List<String> list = new ArrayList<>();
+        for (String version : versions) {
             int versionTmp = Integer.parseInt(version.replace("-", StringUtils.EMPTY).substring(0, 8));
             if ((startTimeStart == 0 && startTimeEnd == 0) || (startTimeStart != 0 && startTimeEnd != 0 && versionTmp >= startTimeStart && versionTmp <= startTimeEnd)) {
                 list.add(version);
             }
         }
-        if (CollectionUtils.isNotEmpty(list)) {
-            // 定义日期格式
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(TimeUtil.YYYY_MM_DD);
-
-            // 定义倒序比较器
-            Comparator<String> fileNameComparatorReversed = Comparator.reverseOrder();
-
-            // 按日期排序
-            list.sort(fileNameComparatorReversed);
-        }
+        list.sort(Comparator.reverseOrder());
         result.put("versionList", list);
         return result;
     }

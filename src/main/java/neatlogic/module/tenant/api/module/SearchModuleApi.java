@@ -16,22 +16,20 @@ import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.asynchronization.threadlocal.TenantContext;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.MODULE_MODIFY;
+import neatlogic.framework.common.constvalue.ApiParamType;
 import neatlogic.framework.dao.mapper.TenantMapper;
 import neatlogic.framework.dto.TenantModuleVo;
 import neatlogic.framework.dto.module.ModuleGroupVo;
-import neatlogic.framework.restful.annotation.Description;
-import neatlogic.framework.restful.annotation.OperationType;
-import neatlogic.framework.restful.annotation.Output;
-import neatlogic.framework.restful.annotation.Param;
+import neatlogic.framework.dto.module.ModuleVo;
+import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
+import neatlogic.module.tenant.util.CommercialModulePackage;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -57,6 +55,7 @@ public class SearchModuleApi extends PrivateApiComponentBase {
         return null;
     }
 
+    @Input({@Param(name = "includeCommercial", type = ApiParamType.BOOLEAN, desc = "是否包含商业扩展安装信息")})
     @Output({@Param(explode = ModuleGroupVo[].class)})
     @Description(desc = "获取模块列表")
     @Override
@@ -65,8 +64,24 @@ public class SearchModuleApi extends PrivateApiComponentBase {
         moduleGroupList.sort(Comparator.comparing(ModuleGroupVo::getGroupSort));
         String tenantUuid = TenantContext.get().getTenantUuid();
         List<TenantModuleVo> tenantModuleVos = tenantMapper.getTenantModuleByTenantUuid(tenantUuid);
-        Map<String, String> moduleVersionMap = tenantModuleVos.stream().collect(Collectors.toMap(TenantModuleVo::getModuleId, o -> o.getVersion() == null ? StringUtils.EMPTY : o.getVersion()));
-        moduleGroupList.forEach(o -> o.getModuleList().forEach(e -> e.setChangelogVersion(moduleVersionMap.get(e.getId()))));
+        Map<String, String> moduleVersionMap = tenantModuleVos.stream().collect(Collectors.toMap(TenantModuleVo::getModuleId, module -> StringUtils.defaultString(module.getVersion())));
+        boolean includeCommercial = jsonObj.getBooleanValue("includeCommercial");
+        for (ModuleGroupVo group : moduleGroupList) {
+            List<ModuleVo> modules = new ArrayList<>();
+            Set<String> moduleIds = group.getModuleList().stream().map(ModuleVo::getId).collect(Collectors.toSet());
+            for (ModuleVo registeredModule : group.getModuleList()) {
+                ModuleVo module = new ModuleVo(registeredModule);
+                module.setChangelogVersion(moduleVersionMap.get(module.getId()));
+                modules.add(module);
+                if (includeCommercial) {
+                    ModuleVo extension = CommercialModulePackage.findExtension(registeredModule);
+                    if (extension != null && moduleIds.add(extension.getId())) {
+                        modules.add(extension);
+                    }
+                }
+            }
+            group.setModuleList(modules);
+        }
         return moduleGroupList;
     }
 }

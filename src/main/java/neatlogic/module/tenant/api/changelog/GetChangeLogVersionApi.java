@@ -11,9 +11,9 @@
  */
 package neatlogic.module.tenant.api.changelog;
 
+import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONException;
 import com.alibaba.fastjson.JSONObject;
-import com.alibaba.fastjson.JSONReader;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.NoAuth;
 import neatlogic.framework.common.constvalue.ApiParamType;
@@ -24,6 +24,7 @@ import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import neatlogic.framework.util.TimeUtil;
 import neatlogic.module.tenant.dto.ChangelogVersionVo;
+import neatlogic.module.tenant.util.CommercialModulePackage;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -64,28 +66,31 @@ public class GetChangeLogVersionApi extends PrivateApiComponentBase {
         if (date == null) {
             throw new ParamIrregularException("date");
         }
-        ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        String moduleId = paramObj.getString("moduleId");
         JSONObject result = new JSONObject();
-        Resource[] resources = resolver.getResources("classpath*:neatlogic/resources/" + paramObj.getString("moduleId") + "/changelog/" + dateString + "/*");
+        List<Resource> resources;
+        if (CommercialModulePackage.isExtensionId(moduleId)) {
+            resources = CommercialModulePackage.getChangelogs(moduleId).getOrDefault(dateString, List.of());
+        } else {
+            ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+            resources = List.of(resolver.getResources("classpath*:neatlogic/resources/" + moduleId + "/changelog/" + dateString + "/*"));
+        }
         for (Resource resource : resources) {
             String sqlFileName = resource.getFilename();
             if (StringUtils.isNotBlank(sqlFileName) && sqlFileName.endsWith(".sql")) {
-                InputStreamReader reader = new InputStreamReader(resource.getInputStream());
-                BufferedReader bufferedReader = new BufferedReader(reader);
-                String line;
                 List<String> sqlLineList = new ArrayList<>();
-                while ((line = bufferedReader.readLine()) != null) {
-                    sqlLineList.add(line);
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        sqlLineList.add(line);
+                    }
                 }
                 result.put(sqlFileName.substring(0, sqlFileName.indexOf(".")), sqlLineList);
             } else {
-                InputStreamReader reader = new InputStreamReader(resource.getInputStream());
-                JSONReader jsonReader = new JSONReader(reader);
-                JSONObject jsonObject = JSONObject.parseObject(jsonReader.readString());
-                try {
-                    result.put("version", jsonObject.toJavaObject(ChangelogVersionVo.class));
+                try (var input = resource.getInputStream()) {
+                    result.put("version", JSON.parseObject(input, ChangelogVersionVo.class));
                 } catch (JSONException ex) {
-                    throw new ChangelogVersionInvalidException(paramObj.getString("moduleId"), dateString);
+                    throw new ChangelogVersionInvalidException(moduleId, dateString);
                 }
             }
         }
