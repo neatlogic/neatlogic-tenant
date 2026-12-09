@@ -599,6 +599,22 @@
       "getname": "Is updating the email server default"
     }
   },
+  "nmtamq": {
+    "node": {
+      "diagnostic": {
+        "search": "Search subscription node diagnostics"
+      },
+      "healthcheck": {
+        "excluded": "Subscriptions are excluded on this node (serverId {0})."
+      },
+      "policy": {
+        "conflict": "Subscription settings for node {0} have changed. Reload the settings before saving.",
+        "get": "Get subscription node settings",
+        "save": "Save subscription node settings",
+        "unregistered": "Node {0} is not registered. Reload the server node list."
+      }
+    }
+  },
   "nmtan": {
     "getdefaultnotifypolicyapi": {
       "getname": "Get default notification policy information"

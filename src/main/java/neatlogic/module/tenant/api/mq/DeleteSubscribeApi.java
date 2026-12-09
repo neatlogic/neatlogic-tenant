@@ -21,6 +21,7 @@ import neatlogic.framework.exception.mq.SubscribeNotFoundException;
 import neatlogic.framework.mq.core.SubscribeHandlerFactory;
 import neatlogic.framework.mq.core.SubscribeManager;
 import neatlogic.framework.mq.dao.mapper.MqSubscribeMapper;
+import neatlogic.framework.mq.dao.mapper.MqSubscribeNodeMapper;
 import neatlogic.framework.mq.dto.SubscribeVo;
 import neatlogic.framework.restful.annotation.Description;
 import neatlogic.framework.restful.annotation.Input;
@@ -41,6 +42,10 @@ public class DeleteSubscribeApi extends PrivateApiComponentBase {
 
     @Resource
     private MqSubscribeMapper mqSubscribeMapper;
+    @Resource
+    private MqSubscribeNodeMapper mqSubscribeNodeMapper;
+    @Resource
+    private SubscribeManager subscribeManager;
 
     @Override
     public String getToken() {
@@ -61,15 +66,18 @@ public class DeleteSubscribeApi extends PrivateApiComponentBase {
     @Description(desc = "删除消息队列订阅")
     @Override
     public Object myDoService(JSONObject jsonObj) throws Exception {
-        SubscribeVo subVo = mqSubscribeMapper.getSubscribeById(jsonObj.getLong("id"));
-        if (subVo == null) {
-            throw new SubscribeNotFoundException(jsonObj.getLong("id"));
+        Long id = jsonObj.getLong("id");
+        // 与诊断写入使用同一父行锁，删除后后台任务不能插回孤立诊断。
+        if (mqSubscribeMapper.lockSubscribeById(id) == null) {
+            throw new SubscribeNotFoundException(id);
         }
+        SubscribeVo subVo = mqSubscribeMapper.getSubscribeById(id);
         if (SubscribeHandlerFactory.hasSystemSubscribe(subVo.getName())) {
             throw new SubscribeIsSystemException(subVo.getName());
         }
-        mqSubscribeMapper.deleteSubscribeById(jsonObj.getLong("id"));
-        SubscribeManager.destroy(subVo);
+        mqSubscribeNodeMapper.deleteDiagnosticsOfSubscribe(id);
+        mqSubscribeMapper.deleteSubscribeById(id);
+        subscribeManager.synchronizeAfterCommit();
         return null;
     }
 

@@ -599,6 +599,22 @@
       "getname": "更新邮件服务器是否是默认的"
     }
   },
+  "nmtamq": {
+    "node": {
+      "diagnostic": {
+        "search": "查询订阅节点故障"
+      },
+      "healthcheck": {
+        "excluded": "当前节点已排除订阅（serverId {0}）。"
+      },
+      "policy": {
+        "conflict": "节点 {0} 的订阅设置已被其他操作修改，请重新加载后再保存。",
+        "get": "查询订阅节点设置",
+        "save": "保存订阅节点设置",
+        "unregistered": "节点 {0} 未登记，请重新加载服务节点列表。"
+      }
+    }
+  },
   "nmtan": {
     "getdefaultnotifypolicyapi": {
       "getname": "获取默认通知策略信息"

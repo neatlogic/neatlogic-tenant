@@ -19,6 +19,8 @@ import neatlogic.framework.auth.label.MQ_MODIFY;
 import neatlogic.framework.common.constvalue.ApiParamType;
 import neatlogic.framework.common.dto.BasePageVo;
 import neatlogic.framework.mq.dao.mapper.MqSubscribeMapper;
+import neatlogic.framework.mq.dao.mapper.MqSubscribeNodeMapper;
+import neatlogic.framework.mq.dto.SubscribeNodeDiagnosticVo;
 import neatlogic.framework.mq.dto.SubscribeVo;
 import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
@@ -26,6 +28,9 @@ import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @AuthAction(action = MQ_MODIFY.class)
@@ -34,6 +39,8 @@ public class SearchSubscribeApi extends PrivateApiComponentBase {
 
     @Resource
     private MqSubscribeMapper mqSubscribeMapper;
+    @Resource
+    private MqSubscribeNodeMapper mqSubscribeNodeMapper;
 
     @Override
     public String getToken() {
@@ -65,8 +72,20 @@ public class SearchSubscribeApi extends PrivateApiComponentBase {
         subscribeVo.setPageSize(subscribeVo.getPageSize());
         subscribeVo.setPageCount(subscribeVo.getPageCount());
         returnObj.put("rowNum", rowNum);
+        returnObj.put("currentPage", subscribeVo.getCurrentPage());
+        returnObj.put("pageSize", subscribeVo.getPageSize());
         if (rowNum > 0) {
-            returnObj.put("tbodyList", mqSubscribeMapper.searchSubscribe(subscribeVo));
+            List<SubscribeVo> subscriptions = mqSubscribeMapper.searchSubscribe(subscribeVo);
+            if (!subscriptions.isEmpty()) {
+                List<Long> ids = subscriptions.stream().map(SubscribeVo::getId).collect(Collectors.toList());
+                Map<Long, Integer> counts = mqSubscribeNodeMapper.countUnresolvedBySubscribeIdList(ids).stream()
+                        .collect(Collectors.toMap(SubscribeNodeDiagnosticVo::getSubscribeId,
+                                SubscribeNodeDiagnosticVo::getUnresolvedCount));
+                for (SubscribeVo subscription : subscriptions) {
+                    subscription.setUnresolvedNodeCount(counts.getOrDefault(subscription.getId(), 0));
+                }
+            }
+            returnObj.put("tbodyList", subscriptions);
         }
         return returnObj;
     }

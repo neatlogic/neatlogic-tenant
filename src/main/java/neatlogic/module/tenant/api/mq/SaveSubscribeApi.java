@@ -45,6 +45,8 @@ public class SaveSubscribeApi extends PrivateApiComponentBase {
 
     @Resource
     private MqSubscribeMapper mqSubscribeMapper;
+    @Resource
+    private SubscribeManager subscribeManager;
 
     @Override
     public String getToken() {
@@ -67,7 +69,7 @@ public class SaveSubscribeApi extends PrivateApiComponentBase {
             @Param(name = "topicName", isRequired = true, type = ApiParamType.STRING, desc = "主题名"),
             // @Param(name = "isDurable", isRequired = true, type = ApiParamType.INTEGER, desc = "是否持久订阅"),
             @Param(name = "description", xss = true, type = ApiParamType.STRING, desc = "说明"),
-            @Param(name = "isActive", isRequired = true, type = ApiParamType.INTEGER, desc = "是否激活"),
+            @Param(name = "isActive", isRequired = true, type = ApiParamType.INTEGER, rule = "0,1", desc = "是否激活"),
             @Param(name = "config", type = ApiParamType.JSONOBJECT, desc = "配置")})
     @Description(desc = "保存消息队列订阅")
     @Override
@@ -92,21 +94,12 @@ public class SaveSubscribeApi extends PrivateApiComponentBase {
         if (SubscribeHandlerFactory.isEmbedSubscribeHandler(subscribeVo.getClassName())) {
             throw new SubscribeHandlerIsEmbedException(subscribeVo.getClassName());
         }
-        if (oldSubVo != null) {
-            SubscribeManager.destroy(oldSubVo);
-        }
-        if (subscribeVo.getIsActive().equals(1)) {
-            try {
-                SubscribeManager.create(subscribeVo);
-            } catch (Exception ex) {
-                subscribeVo.setError(ex.getMessage());
-            }
-        }
         if (jsonObj.getLong("id") == null) {
             mqSubscribeMapper.insertSubscribe(subscribeVo);
         } else {
             mqSubscribeMapper.updateSubscribe(subscribeVo);
         }
+        subscribeManager.synchronizeAfterCommit();
 
         return null;
     }

@@ -15,21 +15,25 @@ package neatlogic.module.tenant.api.mq;
 import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.MQ_MODIFY;
+import neatlogic.framework.common.config.Config;
 import neatlogic.framework.common.constvalue.ApiParamType;
 import neatlogic.framework.exception.mq.MqHandlerNotFoundException;
 import neatlogic.framework.exception.mq.SubscribeNotFoundException;
 import neatlogic.framework.mq.core.IMqHandler;
 import neatlogic.framework.mq.core.MqHandlerFactory;
+import neatlogic.framework.mq.core.SubscribeManager;
 import neatlogic.framework.mq.dao.mapper.MqSubscribeMapper;
 import neatlogic.framework.mq.dto.HealthcheckResultVo;
 import neatlogic.framework.mq.dto.SubscribeVo;
 import neatlogic.framework.restful.annotation.*;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
+import neatlogic.framework.util.$;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.List;
 
 @Service
 @AuthAction(action = MQ_MODIFY.class)
@@ -40,6 +44,8 @@ public class HealthCheckSubscribeApi extends PrivateApiComponentBase {
 
     @Resource
     private MqSubscribeMapper subscribeMapper;
+    @Resource
+    private SubscribeManager subscribeManager;
 
 
     @Override
@@ -65,6 +71,10 @@ public class HealthCheckSubscribeApi extends PrivateApiComponentBase {
         SubscribeVo subscribeVo = subscribeMapper.getSubscribeById(jsonObj.getLong("id"));
         if (subscribeVo == null) {
             throw new SubscribeNotFoundException(jsonObj.getString("id"));
+        }
+        if (subscribeManager.isCurrentNodeExcluded()) {
+            return List.of(new HealthcheckResultVo(
+                    $.t("nmtamq.node.healthcheck.excluded", Config.SCHEDULE_SERVER_ID), "warning"));
         }
         IMqHandler mqHandler = MqHandlerFactory.getMqHandler(subscribeVo.getHandler());
         if (mqHandler == null) {

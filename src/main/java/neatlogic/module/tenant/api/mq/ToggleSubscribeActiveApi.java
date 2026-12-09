@@ -12,7 +12,6 @@
 
 package neatlogic.module.tenant.api.mq;
 
-import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.MQ_MODIFY;
@@ -28,16 +27,20 @@ import neatlogic.framework.restful.annotation.Param;
 import neatlogic.framework.restful.constvalue.OperationTypeEnum;
 import neatlogic.framework.restful.core.privateapi.PrivateApiComponentBase;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 
 @Service
 @AuthAction(action = MQ_MODIFY.class)
 @OperationType(type = OperationTypeEnum.UPDATE)
+@Transactional
 public class ToggleSubscribeActiveApi extends PrivateApiComponentBase {
 
     @Resource
     private MqSubscribeMapper mqSubscribeMapper;
+    @Resource
+    private SubscribeManager subscribeManager;
 
     @Override
     public String getToken() {
@@ -55,27 +58,19 @@ public class ToggleSubscribeActiveApi extends PrivateApiComponentBase {
     }
 
     @Input({@Param(name = "id", isRequired = true, type = ApiParamType.LONG, desc = "id"),
-            @Param(name = "isActive", isRequired = true, type = ApiParamType.INTEGER, desc = "是否激活")})
+            @Param(name = "isActive", isRequired = true, type = ApiParamType.INTEGER, rule = "0,1", desc = "是否激活")})
     @Description(desc = "更新消息队列订阅激活状态")
     @Override
     public Object myDoService(JSONObject jsonObj) throws Exception {
-        SubscribeVo subscribeVo = JSON.toJavaObject(jsonObj, SubscribeVo.class);
-        SubscribeVo checkVo = mqSubscribeMapper.getSubscribeById(subscribeVo.getId());
-        if (checkVo == null) {
-            throw new SubscribeNotFoundException(subscribeVo.getId());
+        Long id = jsonObj.getLong("id");
+        if (mqSubscribeMapper.lockSubscribeById(id) == null) {
+            throw new SubscribeNotFoundException(id);
         }
-        checkVo.setIsActive(subscribeVo.getIsActive());
-
-        SubscribeManager.destroy(checkVo);
-        if (checkVo.getIsActive().equals(1)) {
-            try {
-                SubscribeManager.create(checkVo);
-                checkVo.setError(null);
-            } catch (Exception ex) {
-                checkVo.setError(ex.getMessage());
-            }
-        }
-        mqSubscribeMapper.updateSubscribe(checkVo);
+        SubscribeVo subscribe = new SubscribeVo();
+        subscribe.setId(id);
+        subscribe.setIsActive(jsonObj.getInteger("isActive"));
+        mqSubscribeMapper.updateSubscribeActive(subscribe);
+        subscribeManager.synchronizeAfterCommit();
         return null;
     }
 
