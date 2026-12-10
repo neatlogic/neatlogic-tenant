@@ -58,24 +58,34 @@ public class JobClassSearchApi extends PrivateApiComponentBase {
             @Param(name = "currentPage", type = ApiParamType.INTEGER, desc = "common.currentpage"),
             @Param(name = "pageSize", type = ApiParamType.INTEGER, desc = "common.pagesize"),
             @Param(name = "keyword", type = ApiParamType.STRING, desc = "common.keyword"),
-            @Param(name = "moduleId", type = ApiParamType.STRING, desc = "term.cmdb.moduleid")})
+            @Param(name = "moduleId", type = ApiParamType.STRING, desc = "term.cmdb.moduleid"),
+            @Param(name = "defaultValue", type = ApiParamType.JSONARRAY, desc = "common.defaultvalue")
+    })
     @Description(desc = "nmtas.jobclasssearchapi.getname")
     @Output({
             @Param(explode = JobClassVo.class, desc = "nmtas.jobclasssearchapi.output.param.desc")})
     @Override
     public Object myDoService(JSONObject jsonObj) throws Exception {
-        JobClassVo jobClassVo = JSON.parseObject(jsonObj.toJSONString(), new TypeReference<JobClassVo>() {
-        });
+        JobClassVo jobClassVo = jsonObj.toJavaObject(JobClassVo.class);
         List<JobClassVo> jobClassList = searchJobClassList(jobClassVo);
         return TableResultUtil.getResult(jobClassList, jobClassVo);
     }
 
-    private List<JobClassVo> searchJobClassList(JobClassVo jobClassVo) {
+    private List<JobClassVo> searchJobClassList(JobClassVo searchVo) {
         List<JobClassVo> jobClassList = SchedulerManager.getAllPublicJobClassList();
         List<JobClassVo> jobClassFilterList = new ArrayList<>();
+        if (CollectionUtils.isNotEmpty(searchVo.getDefaultValue())) {
+            List<String> handlerList = searchVo.getDefaultValue().toJavaList(String.class);
+            for (JobClassVo jobClass : jobClassList) {
+                if (handlerList.contains(jobClass.getClassName())) {
+                    jobClassFilterList.add(jobClass);
+                }
+            }
+            return jobClassFilterList;
+        }
         List<String> moduleList = new ArrayList<>();
-        if (StringUtils.isNotBlank(jobClassVo.getModuleId())) {
-            moduleList = ModuleUtil.getModuleGroup(jobClassVo.getModuleId()).getModuleIdList();
+        if (StringUtils.isNotBlank(searchVo.getModuleId())) {
+            moduleList = ModuleUtil.getModuleGroup(searchVo.getModuleId()).getModuleIdList();
         }
         for (JobClassVo jobClass : jobClassList) {
             if (!TenantContext.get().containsModule(jobClass.getModuleId())) {
@@ -84,18 +94,18 @@ public class JobClassSearchApi extends PrivateApiComponentBase {
             if (CollectionUtils.isNotEmpty(moduleList) && !moduleList.contains(jobClass.getModuleId())) {
                 continue;
             }
-            if (jobClassVo.getKeyword() != null && !jobClass.getName().toUpperCase().contains(jobClassVo.getKeyword().toUpperCase())) {
+            if (searchVo.getKeyword() != null && !jobClass.getName().toUpperCase().contains(searchVo.getKeyword().toUpperCase())) {
                 continue;
             }
             jobClassFilterList.add(jobClass);
         }
 
-        int pageSize = jobClassVo.getPageSize();
+        int pageSize = searchVo.getPageSize();
         int rowNum = jobClassFilterList.size();
         int pageCount = PageUtil.getPageCount(rowNum, pageSize);
-        jobClassVo.setPageCount(pageCount);
-        jobClassVo.setRowNum(rowNum);
-        int startNum = jobClassVo.getStartNum();
+        searchVo.setPageCount(pageCount);
+        searchVo.setRowNum(rowNum);
+        int startNum = searchVo.getStartNum();
         int endNum = startNum + pageSize;
         endNum = Math.min(endNum, rowNum);
         return jobClassFilterList.subList(startNum, endNum);
