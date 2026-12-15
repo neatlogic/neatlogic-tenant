@@ -11,8 +11,11 @@
  */
 package neatlogic.module.tenant.dto.selfcheck;
 
+import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson.annotation.JSONField;
 import neatlogic.framework.common.dto.BasePageVo;
 import neatlogic.framework.util.SnowflakeUtil;
+import neatlogic.framework.util.TimeUtil;
 
 import java.util.Date;
 import java.util.List;
@@ -30,6 +33,7 @@ public class SelfCheckRunVo extends BasePageVo {
     private String userName;
     private Integer serverId;
     private Integer itemCount;
+    private List<Long> startTimeRange;
     private Date startTime;
     private Date endTime;
     private Long durationMs;
@@ -67,6 +71,12 @@ public class SelfCheckRunVo extends BasePageVo {
     public void setServerId(Integer serverId) { this.serverId = serverId; }
     public Integer getItemCount() { return itemCount; }
     public void setItemCount(Integer itemCount) { this.itemCount = itemCount; }
+    /** 查询时复用同一组秒级边界，避免相对时间在计数和分页之间变化。 */
+    @JSONField(serialize = false)
+    public List<Long> getStartTimeRange() { return startTimeRange; }
+    public void setStartTimeRange(JSONObject startTimeRange) {
+        this.startTimeRange = TimeUtil.getTimeRangeList(startTimeRange);
+    }
     public Date getStartTime() { return startTime; }
     public void setStartTime(Date startTime) { this.startTime = startTime; }
     public Date getEndTime() { return endTime; }

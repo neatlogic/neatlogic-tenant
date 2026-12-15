@@ -16,6 +16,7 @@ import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.SELF_CHECK_MODIFY;
 import neatlogic.framework.common.constvalue.ApiParamType;
+import neatlogic.framework.exception.core.ApiRuntimeException;
 import neatlogic.framework.restful.annotation.Description;
 import neatlogic.framework.restful.annotation.Input;
 import neatlogic.framework.restful.annotation.OperationType;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 @Service
@@ -57,18 +59,25 @@ public class SaveSelfCheckScenarioApi extends PrivateApiComponentBase {
             @Param(name = "description", type = ApiParamType.STRING, maxLength = 500, xss = true, desc = "说明"),
             @Param(name = "status", type = ApiParamType.ENUM, rule = "DRAFT,ENABLED,DISABLED", desc = "场景状态"),
             @Param(name = "version", type = ApiParamType.INTEGER, desc = "版本"),
-            @Param(name = "itemList", type = ApiParamType.JSONARRAY, desc = "检查项列表")
+            @Param(name = "itemList", type = ApiParamType.JSONARRAY, isRequired = true, desc = "按顺序执行的检查项列表，每项可通过 executionConfig 配置轮询、前置条件、输出映射、失败处理和清理策略")
     })
     @Description(desc = "保存功能自检场景，脚本无效时允许保存草稿")
     @Override
     public Object myDoService(JSONObject paramObj) {
-        SelfCheckScenarioVo scenarioVo = paramObj.toJavaObject(SelfCheckScenarioVo.class);
-        JSONArray itemArray = paramObj.getJSONArray("itemList");
+        // 先分离步骤，避免对带有对象型请求参数的检查项进行两次映射。
+        JSONObject scenarioObj = new JSONObject(new HashMap<>(paramObj));
+        JSONArray itemArray = scenarioObj.getJSONArray("itemList");
+        scenarioObj.remove("itemList");
+        SelfCheckScenarioVo scenarioVo = scenarioObj.toJavaObject(SelfCheckScenarioVo.class);
         List<SelfCheckScenarioItemVo> itemList = new ArrayList<>();
         if (itemArray != null) {
             for (int i = 0; i < itemArray.size(); i++) {
                 JSONObject itemObj = itemArray.getJSONObject(i);
-                JSONObject itemBaseObj = new JSONObject(itemObj);
+                if (itemObj == null) {
+                    throw new ApiRuntimeException("检查项不能为空");
+                }
+                // JSONObject 的 Map 构造器共用原始映射，复制后再移除字段以免丢失请求参数。
+                JSONObject itemBaseObj = new JSONObject(new HashMap<>(itemObj));
                 itemBaseObj.remove("requestParam");
                 SelfCheckScenarioItemVo itemVo = itemBaseObj.toJavaObject(SelfCheckScenarioItemVo.class);
                 itemVo.setRequestParamObj(itemObj.getJSONObject("requestParam"));

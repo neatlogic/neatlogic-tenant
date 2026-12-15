@@ -47,11 +47,12 @@ public class CreateSelfCheckRunApi extends PrivateApiComponentBase {
     }
 
     /** 创建异步场景执行并返回执行标识。 */
-    @Input({@Param(name = "scenarioId", type = ApiParamType.LONG, isRequired = true, desc = "场景ID")})
+    @Input({@Param(name = "scenarioId", type = ApiParamType.LONG, isRequired = true, desc = "场景ID"),
+            @Param(name = "version", type = ApiParamType.INTEGER, desc = "执行前核对的场景版本")})
     @Description(desc = "异步创建功能自检场景执行")
     @Override
     public Object myDoService(JSONObject paramObj) {
-        SelfCheckRunVo runVo = selfCheckService.createRun(paramObj.getLong("scenarioId"));
+        SelfCheckRunVo runVo = selfCheckService.createRun(paramObj.getLong("scenarioId"), paramObj.getInteger("version"));
         JSONObject result = new JSONObject();
         result.put("runId", runVo.getId());
         result.put("status", runVo.getStatus());

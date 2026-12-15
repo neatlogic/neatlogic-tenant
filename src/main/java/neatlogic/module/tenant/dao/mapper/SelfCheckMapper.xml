@@ -71,7 +71,7 @@
         select id, scenario_id as scenarioId, name, is_active as isActive, sort,
                api_token as apiToken, request_param as requestParam, verify_script as verifyScript,
                is_script_valid as isScriptValid, script_diagnostic_list as scriptDiagnosticList,
-               api_timeout as apiTimeout, script_timeout as scriptTimeout
+               api_timeout as apiTimeout, script_timeout as scriptTimeout, execution_config as executionConfigStr
         from selfcheck_scenario_item
         where scenario_id = #{value}
         order by sort, id
@@ -80,10 +80,10 @@
     <insert id="insertScenarioItem" parameterType="neatlogic.module.tenant.dto.selfcheck.SelfCheckScenarioItemVo">
         insert into selfcheck_scenario_item(id, scenario_id, name, is_active, sort, api_token,
                                             request_param, verify_script, is_script_valid, script_diagnostic_list,
-                                            api_timeout, script_timeout)
+                                            api_timeout, script_timeout, execution_config)
         values (#{id}, #{scenarioId}, #{name}, #{isActive}, #{sort}, #{apiToken},
                 #{requestParam}, #{verifyScript}, #{isScriptValid}, #{scriptDiagnosticList},
-                #{apiTimeout}, #{scriptTimeout})
+                #{apiTimeout}, #{scriptTimeout}, #{executionConfigStr})
     </insert>
 
     <delete id="deleteScenarioItemByScenarioId">
@@ -103,6 +103,19 @@
         where r.id = #{value}
     </select>
 
+    <sql id="runSearchWhere">
+        <where>
+            <if test="scenarioId != null">and r.scenario_id = #{scenarioId}</if>
+            <if test="executorUuid != null and executorUuid != ''">and r.executor_uuid = #{executorUuid}</if>
+            <if test="startTimeRange != null and startTimeRange.size() == 2">
+                and r.start_time &gt;= FROM_UNIXTIME(#{startTimeRange[0]})
+                and r.start_time &lt; FROM_UNIXTIME(#{startTimeRange[1]} + 1)
+            </if>
+            <if test="status != null and status != ''">and r.status = #{status}</if>
+            <if test="keyword != null and keyword != ''">and r.scenario_name like concat('%', #{keyword}, '%')</if>
+        </where>
+    </sql>
+
     <select id="searchRun" resultType="neatlogic.module.tenant.dto.selfcheck.SelfCheckRunVo">
         select r.id, r.scenario_id as scenarioId, r.scenario_name as scenarioName,
                r.scenario_version as scenarioVersion, r.trigger_type as triggerType, r.status,
@@ -113,23 +126,15 @@
                r.error_message as errorMessage, r.fcu, r.fcd
         from selfcheck_run r
         left join `user` u on u.uuid = r.executor_uuid
-        <where>
-            <if test="scenarioId != null">and r.scenario_id = #{scenarioId}</if>
-            <if test="status != null and status != ''">and r.status = #{status}</if>
-            <if test="keyword != null and keyword != ''">and r.scenario_name like concat('%', #{keyword}, '%')</if>
-        </where>
+        <include refid="runSearchWhere"/>
         order by r.fcd desc, r.id desc
         limit #{startNum}, #{pageSize}
     </select>
 
     <select id="searchRunCount" resultType="java.lang.Integer">
         select count(1)
-        from selfcheck_run
-        <where>
-            <if test="scenarioId != null">and scenario_id = #{scenarioId}</if>
-            <if test="status != null and status != ''">and status = #{status}</if>
-            <if test="keyword != null and keyword != ''">and scenario_name like concat('%', #{keyword}, '%')</if>
-        </where>
+        from selfcheck_run r
+        <include refid="runSearchWhere"/>
     </select>
 
     <select id="countRunningRunByScenarioId" resultType="java.lang.Integer">
@@ -182,7 +187,8 @@
                response_snapshot as responseSnapshot, script_result as scriptResult,
                console_log_list as consoleLogList, diagnostic_list as diagnosticList,
                cleanup_status as cleanupStatus, start_time as startTime, end_time as endTime,
-               duration_ms as durationMs, truncated_field_list as truncatedFieldList, trace_id as traceId
+               duration_ms as durationMs, truncated_field_list as truncatedFieldList, trace_id as traceId,
+               execution_config as executionConfigStr, attempts as attemptsStr, output_variables as outputVariablesStr
         from selfcheck_run_item
         where run_id = #{value}
         order by sort, id
@@ -193,17 +199,20 @@
                                        api_token, api_name, api_risk, request_snapshot, verify_script,
                                        api_timeout, script_timeout, status, phase_list, response_snapshot,
                                        script_result, console_log_list, diagnostic_list, cleanup_status,
-                                       start_time, end_time, duration_ms, truncated_field_list, trace_id)
+                                       start_time, end_time, duration_ms, truncated_field_list, trace_id,
+                                       execution_config, attempts, output_variables)
         values (#{id}, #{runId}, #{scenarioItemId}, #{itemName}, #{sort},
                 #{apiToken}, #{apiName}, #{apiRisk}, #{requestSnapshot}, #{verifyScript},
                 #{apiTimeout}, #{scriptTimeout}, #{status}, #{phaseList}, #{responseSnapshot},
                 #{scriptResult}, #{consoleLogList}, #{diagnosticList}, #{cleanupStatus},
-                #{startTime}, #{endTime}, #{durationMs}, #{truncatedFieldList}, #{traceId})
+                #{startTime}, #{endTime}, #{durationMs}, #{truncatedFieldList}, #{traceId},
+                #{executionConfigStr}, #{attemptsStr}, #{outputVariablesStr})
     </insert>
 
     <update id="updateRunItem" parameterType="neatlogic.module.tenant.dto.selfcheck.SelfCheckRunItemVo">
         update selfcheck_run_item
-        set status = #{status}, phase_list = #{phaseList}, response_snapshot = #{responseSnapshot},
+        set execution_config = #{executionConfigStr}, attempts = #{attemptsStr}, output_variables = #{outputVariablesStr},
+            request_snapshot = #{requestSnapshot}, status = #{status}, phase_list = #{phaseList}, response_snapshot = #{responseSnapshot},
             script_result = #{scriptResult}, console_log_list = #{consoleLogList}, diagnostic_list = #{diagnosticList},
             cleanup_status = #{cleanupStatus}, start_time = #{startTime}, end_time = #{endTime},
             duration_ms = #{durationMs}, truncated_field_list = #{truncatedFieldList}, trace_id = #{traceId}

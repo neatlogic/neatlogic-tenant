@@ -14,6 +14,7 @@ package neatlogic.module.tenant.dto.selfcheck;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson.annotation.JSONField;
 import neatlogic.framework.util.SnowflakeUtil;
 
 import java.io.Serializable;
@@ -33,6 +34,9 @@ public class SelfCheckRunItemVo implements Serializable {
     private String verifyScript;
     private Integer apiTimeout;
     private Integer scriptTimeout;
+    private JSONObject executionConfig;
+    private JSONArray attempts;
+    private JSONObject outputVariables;
     private String status;
     private String phaseList;
     private String responseSnapshot;
@@ -144,5 +148,62 @@ public class SelfCheckRunItemVo implements Serializable {
         } catch (Exception ignored) {
             return new JSONArray();
         }
+    }
+    /** 获取步骤执行配置。 */
+    public JSONObject getExecutionConfig() { return executionConfig; }
+    /** 设置步骤执行配置。 */
+    public void setExecutionConfig(JSONObject executionConfig) { this.executionConfig = executionConfig; }
+
+    /** 供 Mapper 持久化步骤执行配置。 */
+    @JSONField(serialize = false, deserialize = false)
+    public String getExecutionConfigStr() {
+        if (executionConfig == null) {
+            return null;
+        }
+        return executionConfig.toJSONString();
+    }
+
+    /** 从数据库恢复步骤执行配置。 */
+    @JSONField(serialize = false, deserialize = false)
+    public void setExecutionConfigStr(String value) {
+        executionConfig = JSON.parseObject(value);
+    }
+    /** 获取各次尝试摘要。 */
+    public JSONArray getAttempts() { return attempts; }
+    /** 设置各次尝试摘要。 */
+    public void setAttempts(JSONArray attempts) { this.attempts = attempts; }
+
+    /** 供 Mapper 持久化各次尝试摘要。 */
+    @JSONField(serialize = false, deserialize = false)
+    public String getAttemptsStr() {
+        if (attempts == null) {
+            return null;
+        }
+        return attempts.toJSONString();
+    }
+
+    /** 从数据库恢复各次尝试摘要。 */
+    @JSONField(serialize = false, deserialize = false)
+    public void setAttemptsStr(String value) {
+        attempts = JSON.parseArray(value);
+    }
+    /** 获取脱敏输出变量。 */
+    public JSONObject getOutputVariables() { return outputVariables; }
+    /** 设置脱敏输出变量。 */
+    public void setOutputVariables(JSONObject outputVariables) { this.outputVariables = outputVariables; }
+
+    /** 供 Mapper 持久化脱敏输出变量。 */
+    @JSONField(serialize = false, deserialize = false)
+    public String getOutputVariablesStr() {
+        if (outputVariables == null) {
+            return null;
+        }
+        return outputVariables.toJSONString();
+    }
+
+    /** 从数据库恢复脱敏输出变量。 */
+    @JSONField(serialize = false, deserialize = false)
+    public void setOutputVariablesStr(String value) {
+        outputVariables = JSON.parseObject(value);
     }
 }

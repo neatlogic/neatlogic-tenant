@@ -15,6 +15,7 @@ import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.auth.core.AuthAction;
 import neatlogic.framework.auth.label.SELF_CHECK_VIEW;
 import neatlogic.framework.common.constvalue.ApiParamType;
+import neatlogic.framework.common.constvalue.GroupSearch;
 import neatlogic.framework.restful.annotation.Description;
 import neatlogic.framework.restful.annotation.Input;
 import neatlogic.framework.restful.annotation.OperationType;
@@ -49,6 +50,8 @@ public class SearchSelfCheckRunApi extends PrivateApiComponentBase {
     /** 分页查询自检执行记录。 */
     @Input({
             @Param(name = "scenarioId", type = ApiParamType.LONG, desc = "场景ID"),
+            @Param(name = "executorUuid", type = ApiParamType.STRING, desc = "执行用户UUID"),
+            @Param(name = "startTimeRange", type = ApiParamType.JSONOBJECT, desc = "开始时间范围"),
             @Param(name = "status", type = ApiParamType.ENUM, rule = "PENDING,RUNNING,SUCCEED,FAILED,ABORTED", desc = "状态"),
             @Param(name = "keyword", type = ApiParamType.STRING, xss = true, desc = "场景关键字"),
             @Param(name = "currentPage", type = ApiParamType.INTEGER, desc = "当前页"),
@@ -57,6 +60,10 @@ public class SearchSelfCheckRunApi extends PrivateApiComponentBase {
     @Description(desc = "分页查询功能自检执行记录")
     @Override
     public Object myDoService(JSONObject paramObj) {
-        return selfCheckService.searchRun(paramObj.toJavaObject(SelfCheckRunVo.class));
+        SelfCheckRunVo searchVo = paramObj.toJavaObject(SelfCheckRunVo.class);
+        if (searchVo.getExecutorUuid() != null) {
+            searchVo.setExecutorUuid(GroupSearch.removePrefix(searchVo.getExecutorUuid()));
+        }
+        return selfCheckService.searchRun(searchVo);
     }
 }

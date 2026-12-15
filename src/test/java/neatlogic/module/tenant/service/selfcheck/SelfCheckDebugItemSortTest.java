@@ -181,7 +181,7 @@ public class SelfCheckDebugItemSortTest {
         Assert.assertEquals(Integer.valueOf(expectedSort), insertedItem.getSort());
         Assert.assertEquals(Long.valueOf(101L), insertedItem.getRunId());
         Assert.assertNull(insertedItem.getScenarioItemId());
-        Assert.assertEquals("调试排序检查", insertedItem.getItemName());
+        Assert.assertEquals("调试排序测试目标", insertedItem.getItemName());
         Assert.assertEquals(DebugTargetApi.TOKEN, insertedItem.getApiToken());
         Assert.assertEquals("return false;", insertedItem.getVerifyScript());
         Assert.assertEquals(1, JSON.parseObject(insertedItem.getRequestSnapshot()).getIntValue("pageSize"));
@@ -191,7 +191,6 @@ public class SelfCheckDebugItemSortTest {
     /** 构造与新建检查项调试相同的最小请求。 */
     private JSONObject debugParams() {
         JSONObject params = new JSONObject();
-        params.put("name", "调试排序检查");
         params.put("apiToken", DebugTargetApi.TOKEN);
         params.put("verifyScript", "return false;");
         params.put("requestParam", JSON.parseObject("{\"pageSize\":1}"));

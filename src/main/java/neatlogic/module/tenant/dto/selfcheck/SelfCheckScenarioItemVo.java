@@ -35,6 +35,7 @@ public class SelfCheckScenarioItemVo implements Serializable {
     private String scriptDiagnosticList;
     private Integer apiTimeout;
     private Integer scriptTimeout;
+    private JSONObject executionConfig;
 
     public Long getId() {
         if (id == null) {
@@ -95,4 +96,23 @@ public class SelfCheckScenarioItemVo implements Serializable {
     public void setApiTimeout(Integer apiTimeout) { this.apiTimeout = apiTimeout; }
     public Integer getScriptTimeout() { return scriptTimeout; }
     public void setScriptTimeout(Integer scriptTimeout) { this.scriptTimeout = scriptTimeout; }
+    /** 获取步骤执行配置。 */
+    public JSONObject getExecutionConfig() { return executionConfig; }
+    /** 设置步骤执行配置。 */
+    public void setExecutionConfig(JSONObject executionConfig) { this.executionConfig = executionConfig; }
+
+    /** 供 Mapper 持久化步骤执行配置。 */
+    @JSONField(serialize = false, deserialize = false)
+    public String getExecutionConfigStr() {
+        if (executionConfig == null) {
+            return null;
+        }
+        return executionConfig.toJSONString();
+    }
+
+    /** 从数据库恢复步骤执行配置。 */
+    @JSONField(serialize = false, deserialize = false)
+    public void setExecutionConfigStr(String value) {
+        executionConfig = JSON.parseObject(value);
+    }
 }

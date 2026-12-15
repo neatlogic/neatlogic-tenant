@@ -34,8 +34,8 @@ public interface SelfCheckService {
     SelfCheckScriptResultVo validateScript(String script);
     /** 按正式执行链路调试未保存的单个检查项。 */
     SelfCheckRunItemVo testItem(JSONObject paramObj);
-    /** 创建异步场景执行并返回待执行记录。 */
-    SelfCheckRunVo createRun(Long scenarioId);
+    /** 核对所选版本后创建异步场景执行并返回待执行记录。 */
+    SelfCheckRunVo createRun(Long scenarioId, Integer version);
     /** 分页查询执行历史。 */
     JSONObject searchRun(SelfCheckRunVo searchVo);
     /** 获取执行及各检查项的完整阶段证据。 */
