@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="neatlogic.module.tenant.dao.mapper.SelfCheckApiConfigMapper">
+    <sql id="columns">
+        c.api_token as token, c.handler as handler, c.version as version, c.config_mode as configMode,
+               c.is_active as isActive, c.risk as risk, c.default_script as defaultScript,
+               c.stop_polling_field as stopPollingField, c.form_config as formConfigStr, c.execution_config as executionConfigStr,
+               c.reserved_variables as reservedVariablesStr, c.sensitive_param_path_list as sensitiveParamPathListStr, c.sensitive_result_path_list as sensitiveResultPathListStr
+    </sql>
+    <select id="getConfig" resultType="neatlogic.module.tenant.dto.selfcheck.SelfCheckApiConfigVo">
+        select <include refid="columns"/> from selfcheck_api_config c where c.api_token = #{value}
+    </select>
+    <select id="listSummaries" resultType="neatlogic.module.tenant.dto.selfcheck.SelfCheckApiConfigVo">
+        select api_token as token, handler, config_mode as configMode, is_active as isActive, risk
+        from selfcheck_api_config
+    </select>
+    <select id="listConfigs" resultType="neatlogic.module.tenant.dto.selfcheck.SelfCheckApiConfigVo">
+        select <include refid="columns"/> from selfcheck_api_config c
+    </select>
+    <select id="listInactiveTokens" resultType="string">
+        select token from api where is_active is null or is_active != 1 or expire &lt;= now()
+    </select>
+    <update id="updateStatus">
+        update selfcheck_api_config
+        set is_active = #{c.isActive}, lcu = #{user}, lcd = now(), version = version + 1
+        where api_token = #{c.token} and version = #{c.version} and handler = #{c.handler}
+    </update>
+    <select id="getApiStatus" resultType="neatlogic.framework.restful.dto.ApiVo">
+        select is_active as isActive, expire from api where token = #{value}
+    </select>
+    <select id="listScenarios" resultType="neatlogic.module.tenant.dto.selfcheck.SelfCheckScenarioVo">
+        select distinct s.id, s.name from selfcheck_scenario_item i
+        join selfcheck_scenario s on s.id = i.scenario_id where i.api_token = #{value} order by s.name, s.id
+    </select>
+    <insert id="insertConfig">
+        insert into selfcheck_api_config
+              (api_token, handler, version, config_mode,
+               is_active, risk, default_script,
+               stop_polling_field, form_config, execution_config,
+               reserved_variables, sensitive_param_path_list, sensitive_result_path_list, fcu, lcu, fcd, lcd)
+        values(#{c.token}, #{c.handler}, 1, #{c.configMode},
+               #{c.isActive}, #{c.risk}, #{c.defaultScript},
+               #{c.stopPollingField}, #{c.formConfigStr}, #{c.executionConfigStr},
+               #{c.reservedVariablesStr}, #{c.sensitiveParamPathListStr}, #{c.sensitiveResultPathListStr}, #{user}, #{user}, now(), now())
+    </insert>
+    <update id="updateConfig">
+        update selfcheck_api_config
+        set handler = #{c.handler}, config_mode = #{c.configMode}, is_active = #{c.isActive}, risk = #{c.risk},
+               default_script = #{c.defaultScript}, stop_polling_field = #{c.stopPollingField}, form_config = #{c.formConfigStr},
+               execution_config = #{c.executionConfigStr}, reserved_variables = #{c.reservedVariablesStr}, sensitive_param_path_list = #{c.sensitiveParamPathListStr},
+               sensitive_result_path_list = #{c.sensitiveResultPathListStr},
+            lcu = #{user}, lcd = now(), version = version + 1
+        where api_token = #{c.token} and version = #{c.version}
+    </update>
+</mapper>

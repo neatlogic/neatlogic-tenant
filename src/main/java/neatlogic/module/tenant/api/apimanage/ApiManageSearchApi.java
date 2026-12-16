@@ -14,7 +14,6 @@ package neatlogic.module.tenant.api.apimanage;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
-import neatlogic.framework.restful.mcp.McpApiConfigResolver;
 import com.alibaba.fastjson.TypeReference;
 import neatlogic.framework.asynchronization.threadlocal.TenantContext;
 import neatlogic.framework.auth.core.AuthAction;
@@ -31,7 +30,10 @@ import neatlogic.framework.restful.dao.mapper.ApiMapper;
 import neatlogic.framework.restful.dto.ApiHandlerVo;
 import neatlogic.framework.restful.dto.ApiVo;
 import neatlogic.framework.restful.enums.ApiKind;
+import neatlogic.framework.restful.mcp.McpApiConfigResolver;
 import neatlogic.framework.util.$;
+import neatlogic.module.tenant.dto.selfcheck.SelfCheckApiConfigVo;
+import neatlogic.module.tenant.service.selfcheck.SelfCheckApiConfigService;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,9 @@ import java.util.stream.Collectors;
 @AuthAction(action = INTERFACE_MODIFY.class)
 @OperationType(type = OperationTypeEnum.SEARCH)
 public class ApiManageSearchApi extends PrivateApiComponentBase {
+
+    @Resource
+    private SelfCheckApiConfigService configService;
 
     @Resource
     private ApiMapper ApiMapper;
@@ -70,6 +75,7 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
     }
 
     @Input({@Param(name = "needAudit", type = ApiParamType.ENUM, rule = "0,1", desc = "是否保存记录"),
+            @Param(name = "isSelfCheck", type = ApiParamType.INTEGER, rule = "0,1", desc = "是否启用功能自检"),
             @Param(name = "isMcp", type = ApiParamType.ENUM, rule = "0,1", desc = "是否MCP服务"),
             @Param(name = "keyword", type = ApiParamType.STRING, xss = true, desc = "关键字，接口名模糊查询"),
             @Param(name = "moduleGroup", type = ApiParamType.STRING, desc = "接口所属模块组"),
@@ -83,7 +89,7 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
     @Description(desc = "接口配置信息列表接口")
     @Override
     public Object myDoService(JSONObject jsonObj) throws Exception {
-        List<ApiVo> apiList = new ArrayList<>();
+        List<JSONObject> apiList = new ArrayList<>();
         // ---------- 1. 参数解析 ----------
         ApiVo apiParam = JSON.parseObject(jsonObj.toJSONString(), new TypeReference<>() {
         });
@@ -153,6 +159,15 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
             allTokenSet.add(api.getToken());
         }
 
+        // 先按租户的有效配置过滤，再计算分页总数。不可配置的接口不参加是、否筛选。
+        Map<String, SelfCheckApiConfigVo> configs = configService.listConfigMap();
+        Integer isSelfCheck = jsonObj.getInteger("isSelfCheck");
+        if (isSelfCheck != null) {
+            boolean enabled = isSelfCheck == 1;
+            allTokenSet.removeIf(token -> configService.disabledReason(ramApiMap.get(token), dbApiMap.get(token)) != null
+                    || configService.isEnabled(ramApiMap.get(token), configs.get(token)) != enabled);
+        }
+
         // ---------- 6. Token 排序 ----------
         List<String> tokenList = new ArrayList<>(allTokenSet);
         tokenList.sort(String::compareTo);
@@ -203,7 +218,27 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
 
                 ApiVo api = apiMap.get(token);
                 api.setVisitTimes(visitTimesMap.getOrDefault(token, 0));
-                apiList.add(api);
+                // 租户配置只写入本次响应，避免污染全局注册的 API。
+                JSONObject row = (JSONObject) JSON.toJSON(api);
+                ApiVo registered = ramApiMap.get(token);
+                SelfCheckApiConfigVo config = configs.get(token);
+                String reason = configService.disabledReason(registered, dbApiMap.get(token));
+                row.put("supportSelfCheck", reason == null);
+                row.put("selfCheckDisabledReason", reason);
+                if (reason == null && configService.isEnabled(registered, config)) {
+                    row.put("isSelfCheck", 1);
+                } else {
+                    row.put("isSelfCheck", 0);
+                }
+                String mode = configService.getMode(registered, config);
+                row.put("configMode", mode);
+                row.put("hasDefaultConfig", SelfCheckApiConfigVo.DEFAULT.equals(configService.getMode(registered, null)));
+                if (SelfCheckApiConfigVo.DEFAULT.equals(mode)) {
+                    row.put("configModeText", $.t("nmta.selfcheckconfig.factory"));
+                } else if (SelfCheckApiConfigVo.CUSTOM.equals(mode)) {
+                    row.put("configModeText", $.t("nmta.selfcheckconfig.custom"));
+                }
+                apiList.add(row);
             }
         }
 

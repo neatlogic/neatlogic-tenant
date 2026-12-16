@@ -51,7 +51,7 @@ public class TestSelfCheckItemApi extends PrivateApiComponentBase {
             @Param(name = "requestParam", type = ApiParamType.JSONOBJECT, desc = "请求参数"),
             @Param(name = "executionConfig", type = ApiParamType.JSONOBJECT, desc = "步骤执行配置，包含轮询、前置条件、输出映射、失败处理和清理策略"),
             @Param(name = "variables", type = ApiParamType.JSONOBJECT, desc = "模拟前序步骤输出的场景变量，仅本次调试有效"),
-            @Param(name = "verifyScript", type = ApiParamType.STRING, isRequired = true, maxLength = 65536, desc = "JavaScript验真脚本"),
+            @Param(name = "verifyScript", type = ApiParamType.STRING, maxLength = 65536, desc = "验真脚本，缺省使用目标默认脚本，无默认脚本时仅检查调用是否成功"),
             @Param(name = "scriptTimeout", type = ApiParamType.INTEGER, desc = "脚本超时秒数"),
             @Param(name = "apiTimeout", type = ApiParamType.INTEGER, desc = "API超时秒数")
     })

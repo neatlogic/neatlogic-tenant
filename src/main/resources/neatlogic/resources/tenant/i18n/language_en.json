@@ -62,6 +62,10 @@
     }
   },
   "nmta": {
+    "selfcheckconfig": {
+      "custom": "Custom",
+      "factory": "System-defined"
+    },
     "apimanagegetapi": {
       "config": "API Configuration",
       "getname": "Get API Configuration",

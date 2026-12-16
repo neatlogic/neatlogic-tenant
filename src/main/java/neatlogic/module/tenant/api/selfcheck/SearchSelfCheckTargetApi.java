@@ -45,14 +45,14 @@ public class SearchSelfCheckTargetApi extends PrivateApiComponentBase {
         return "查询功能自检目标";
     }
 
-    /** 按模块分组查询显式准入的内部 API。 */
+    /** 按模块分组查询租户当前可用的自检目标。 */
     @Input({
             @Param(name = "keyword", type = ApiParamType.STRING, xss = true, desc = "关键字"),
             @Param(name = "currentPage", type = ApiParamType.INTEGER, desc = "当前页"),
             @Param(name = "pageSize", type = ApiParamType.INTEGER, desc = "每页数量"),
             @Param(name = "defaultValue", type = ApiParamType.JSONARRAY, desc = "需要额外回显的API标识列表")
     })
-    @Description(desc = "查询通过代码显式准入的功能自检目标")
+    @Description(desc = "查询当前租户可用的功能自检目标")
     @Override
     public Object myDoService(JSONObject paramObj) {
         return selfCheckService.searchTarget(paramObj);

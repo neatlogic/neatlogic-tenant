@@ -19,10 +19,7 @@ import neatlogic.framework.asynchronization.threadlocal.UserContext;
 import neatlogic.framework.asynchronization.threadpool.CachedThreadPool;
 import neatlogic.framework.common.config.Config;
 import neatlogic.framework.exception.core.ApiRuntimeException;
-import neatlogic.framework.restful.core.IApiComponent;
-import neatlogic.framework.restful.core.privateapi.PrivateApiComponentFactory;
 import neatlogic.framework.restful.dto.ApiVo;
-import neatlogic.framework.selfcheck.annotation.SelfCheckApi;
 import neatlogic.framework.selfcheck.constvalue.SelfCheckRisk;
 import neatlogic.framework.selfcheck.core.ISelfCheckCleanupApi;
 import neatlogic.framework.selfcheck.core.SelfCheckContextHolder;
@@ -32,10 +29,7 @@ import neatlogic.framework.selfcheck.dto.SelfCheckScriptResultVo;
 import neatlogic.framework.selfcheck.service.SelfCheckScriptService;
 import neatlogic.framework.transaction.core.AfterTransactionJob;
 import neatlogic.module.tenant.dao.mapper.SelfCheckMapper;
-import neatlogic.module.tenant.dto.selfcheck.SelfCheckRunItemVo;
-import neatlogic.module.tenant.dto.selfcheck.SelfCheckRunVo;
-import neatlogic.module.tenant.dto.selfcheck.SelfCheckScenarioItemVo;
-import neatlogic.module.tenant.dto.selfcheck.SelfCheckScenarioVo;
+import neatlogic.module.tenant.dto.selfcheck.*;
 import neatlogic.module.tenant.selfcheck.constvalue.SelfCheckCleanupStatus;
 import neatlogic.module.tenant.selfcheck.constvalue.SelfCheckRunItemStatus;
 import neatlogic.module.tenant.selfcheck.constvalue.SelfCheckRunStatus;
@@ -44,14 +38,11 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -63,6 +54,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class SelfCheckServiceImpl implements SelfCheckService {
     private static final Logger logger = LoggerFactory.getLogger(SelfCheckServiceImpl.class);
+    // 目标调用失败不会进入验真阶段，缺省脚本只需确认已成功返回。
+    private static final String DEFAULT_VERIFY_SCRIPT = "return true;";
     private static final int DEFAULT_SCRIPT_TIMEOUT = 3;
     private static final int MAX_SCRIPT_TIMEOUT = 10;
     private static final int DEFAULT_API_TIMEOUT = 30;
@@ -76,7 +69,10 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     private SelfCheckMapper selfCheckMapper;
     @Resource
     private SelfCheckScriptService selfCheckScriptService;
-    /** 按模块分组查询当前租户已激活且通过代码准入的 API。 */
+    @Resource
+    private SelfCheckApiConfigService configService;
+
+    /** 按模块分组查询当前租户已激活且启用自检的 API。 */
     @Override
     public JSONObject searchTarget(JSONObject paramObj) {
         String keyword = StringUtils.trimToEmpty(paramObj.getString("keyword"));
@@ -90,33 +86,16 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             }
         }
 
-        List<ApiTarget> matchedTargetList = new ArrayList<>();
-        Map<String, ApiTarget> defaultTargetMap = new LinkedHashMap<>();
+        List<SelfCheckApiTarget> matchedTargetList = new ArrayList<>();
+        Map<String, SelfCheckApiTarget> defaultTargetMap = new LinkedHashMap<>();
         Map<String, Integer> moduleOrderMap = new LinkedHashMap<>();
         int moduleOrder = 0;
-        List<ApiVo> activeApiList;
-        try {
-            activeApiList = PrivateApiComponentFactory.getTenantActiveApiList();
-        } catch (CloneNotSupportedException ex) {
-            throw new ApiRuntimeException(ex);
-        }
-        for (ApiVo apiVo : activeApiList) {
+        for (SelfCheckApiTarget target : configService.listTargets()) {
+            ApiVo apiVo = target.apiVo;
             String moduleGroup = StringUtils.defaultIfBlank(apiVo.getModuleGroup(), apiVo.getModuleId());
             if (!moduleOrderMap.containsKey(moduleGroup)) {
                 moduleOrderMap.put(moduleGroup, moduleOrder++);
             }
-            IApiComponent component = PrivateApiComponentFactory.getComponentMap().get(apiVo.getHandler());
-            if (component == null) {
-                continue;
-            }
-            SelfCheckApi selfCheckApi = AopUtils.getTargetClass(component).getAnnotation(SelfCheckApi.class);
-            if (selfCheckApi == null) {
-                continue;
-            }
-            if (selfCheckApi.risk() == SelfCheckRisk.SELF_CLEANING && !(component instanceof ISelfCheckCleanupApi)) {
-                continue;
-            }
-            ApiTarget target = new ApiTarget(apiVo, component, selfCheckApi);
             if (matches(keyword, apiVo.getToken(), apiVo.getName(), apiVo.getModuleId(),
                     apiVo.getModuleGroup(), apiVo.getModuleGroupName())) {
                 matchedTargetList.add(target);
@@ -126,7 +105,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             }
         }
         matchedTargetList.sort(Comparator
-                .comparing((ApiTarget target) -> moduleOrderMap.getOrDefault(
+                .comparing((SelfCheckApiTarget target) -> moduleOrderMap.getOrDefault(
                         StringUtils.defaultIfBlank(target.apiVo.getModuleGroup(), target.apiVo.getModuleId()), Integer.MAX_VALUE))
                 .thenComparing(target -> StringUtils.defaultString(target.apiVo.getName()), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(target -> target.apiVo.getToken(), String.CASE_INSENSITIVE_ORDER));
@@ -136,13 +115,13 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         int rowNum = matchedTargetList.size();
         int start = Math.min((currentPage - 1) * pageSize, rowNum);
         int end = Math.min(start + pageSize, rowNum);
-        List<ApiTarget> pageTargetList = new ArrayList<>(matchedTargetList.subList(start, end));
+        List<SelfCheckApiTarget> pageTargetList = new ArrayList<>(matchedTargetList.subList(start, end));
         Set<String> pageTokenSet = new HashSet<>();
-        for (ApiTarget target : pageTargetList) {
+        for (SelfCheckApiTarget target : pageTargetList) {
             pageTokenSet.add(target.apiVo.getToken());
         }
         for (String token : defaultTokenSet) {
-            ApiTarget target = defaultTargetMap.get(token);
+            SelfCheckApiTarget target = defaultTargetMap.get(token);
             if (target != null && pageTokenSet.add(token)) {
                 pageTargetList.add(target);
             }
@@ -279,8 +258,10 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         if (itemVo.getSort() == null) {
             itemVo.setSort(1);
         }
-        fillAndValidateItem(itemVo);
+        // 单项调试始终按启用项校验，不接受请求中伪造的停用状态。
+        itemVo.setIsActive(1);
         ScenarioExecution execution = new ScenarioExecution();
+        execution.targets.put(itemVo.getApiToken(), fillAndValidateItem(itemVo));
         if (paramObj.getJSONObject("variables") != null) {
             execution.variables.putAll(paramObj.getJSONObject("variables"));
             SelfCheckStepConfig.validateVariables(execution.variables, DEFAULT_SENSITIVE_KEY_SET);
@@ -333,7 +314,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         if (!Objects.equals(scenarioVo.getStatus(), SelfCheckScenarioStatus.ENABLED.name())) {
             throw new ApiRuntimeException("只有已启用的自检场景才能正式执行");
         }
-        validateActiveScripts(scenarioVo.getItemList());
+        ScenarioExecution execution = validateActiveScripts(scenarioVo.getItemList());
         if (hasInvalidActiveItem(scenarioVo.getItemList())) {
             throw new ApiRuntimeException("场景中存在脚本无效的检查项");
         }
@@ -355,7 +336,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             NeatLogicThread thread = new NeatLogicThread("SELF-CHECK-RUN-" + runVo.getId(), true) {
                 @Override
                 protected void execute() {
-                    executeScenario(runVo, scenarioVo);
+                    executeScenario(runVo, scenarioVo, execution);
                 }
             };
             AfterTransactionJob<NeatLogicThread> afterTransactionJob = new AfterTransactionJob<>("SELF-CHECK-RUN-MANAGER");
@@ -402,15 +383,15 @@ public class SelfCheckServiceImpl implements SelfCheckService {
 
     /** 每次运行独立持有变量和待清理动作，不向线程池或下一次执行泄漏状态。 */
     private static class ScenarioExecution {
+        final Map<String, SelfCheckApiTarget> targets = new HashMap<>();
         final JSONObject variables = new JSONObject();
         final Deque<Runnable> cleanup = new ArrayDeque<>();
         boolean stopped;
     }
 
     /** 串行调度，先完成逆序清理，再按最终状态汇总。 */
-    private void executeScenario(SelfCheckRunVo runVo, SelfCheckScenarioVo scenarioVo) {
+    private void executeScenario(SelfCheckRunVo runVo, SelfCheckScenarioVo scenarioVo, ScenarioExecution execution) {
         Date startTime = new Date();
-        ScenarioExecution execution = new ScenarioExecution();
         List<SelfCheckRunItemVo> results = new ArrayList<>();
         int failedCount = 0;
         try {
@@ -429,7 +410,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
                 } catch (Exception ex) {
                     failedCount++;
                     failed = true;
-                    recordUnexpectedItemFailure(runVo, item, ex);
+                    recordUnexpectedItemFailure(runVo, item, ex, execution.targets.get(item.getApiToken()));
                 }
                 if (failed && item.getExecutionConfig() != null && item.getExecutionConfig().getIntValue("stopOnFailure") == 1) {
                     execution.stopped = true;
@@ -479,7 +460,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
 
     /** 按前置条件、请求绑定、目标执行、输出发布的顺序处理单个步骤。 */
     private SelfCheckRunItemVo executeItem(SelfCheckRunVo run, SelfCheckScenarioItemVo item, ScenarioExecution execution) {
-        SelfCheckRunItemVo result = createRunItem(run, item);
+        SelfCheckRunItemVo result = createRunItem(run, item, execution.targets.get(item.getApiToken()));
         result.setExecutionConfig(item.getExecutionConfig());
         result.setAttempts(new JSONArray());
         JSONArray phases = new JSONArray();
@@ -521,11 +502,12 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     /** 条件与验真共用沙箱，只有条件和脚本校验均通过才允许产生副作用。 */
     private void executeConfiguredItem(SelfCheckRunVo run, SelfCheckScenarioItemVo item, ScenarioExecution execution,
                                        SelfCheckRunItemVo result, JSONArray phases) throws Exception {
-        SelfCheckApi api = resolveApiTarget(item.getApiToken()).annotation;
-        SelfCheckStepConfig config = new SelfCheckStepConfig(item.getExecutionConfig(), api.risk());
+        SelfCheckApiTarget expected = execution.targets.get(item.getApiToken());
+        SelfCheckApiConfigVo api = expected.config;
+        SelfCheckStepConfig config = new SelfCheckStepConfig(item.getExecutionConfig(), api.getRisk());
         if (StringUtils.isNotBlank(config.conditionScript)) {
             Date now = new Date();
-            SelfCheckScriptContextVo context = buildScriptContext(run, result, item, new TargetExecution(null, now, now, api));
+            SelfCheckScriptContextVo context = buildScriptContext(run, result, item, new TargetExecution(null, now, now, expected));
             context.setVariables(execution.variables);
             SelfCheckScriptResultVo condition = selfCheckScriptService.execute(config.conditionScript, context, item.getScriptTimeout());
             phases.add(buildScriptPhase("CONDITION", condition));
@@ -549,9 +531,9 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         }
         try {
             JSONObject request = item.getRequestParamObj();
-            SelfCheckStepConfig.bind(request, execution.variables, new HashSet<>(Arrays.asList(api.reservedVariables())));
+            SelfCheckStepConfig.bind(request, execution.variables, new HashSet<>(Arrays.asList(api.getReservedVariables())));
             item.setRequestParamObj(request);
-            Snapshot snapshot = buildSnapshot(request, api.sensitiveParamPathList());
+            Snapshot snapshot = buildSnapshot(request, api.getSensitiveParamPathList());
             result.setRequestSnapshot(snapshot.value);
             if (snapshot.truncated) {
                 addTruncatedField(result, "requestSnapshot");
@@ -561,7 +543,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             return;
         }
         SelfCheckPoller.run(config, result, phases,
-                deadline -> executeAttempt(run, item, execution, result, phases, config, api, deadline),
+                deadline -> executeAttempt(run, item, execution, result, phases, config, expected, deadline),
                 () -> selfCheckMapper.updateRunItem(result));
         if (SelfCheckRunItemStatus.POLL_TIMEOUT.name().equals(result.getStatus())
                 || SelfCheckRunItemStatus.POLL_EXHAUSTED.name().equals(result.getStatus())) {
@@ -573,7 +555,9 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     /** 单次调用及验真，返回目标是否已明确要求停止轮询。写入型步骤仅登记一次清理。 */
     private boolean executeAttempt(SelfCheckRunVo run, SelfCheckScenarioItemVo item, ScenarioExecution execution,
                                    SelfCheckRunItemVo result, JSONArray phases, SelfCheckStepConfig config,
-                                   SelfCheckApi api, long deadline) {
+                                   SelfCheckApiTarget expected, long deadline) {
+        SelfCheckApiConfigVo api = expected.config;
+        AtomicBoolean invoked = new AtomicBoolean();
         // 摘要只展示本次尝试的证据，避免上次响应被误认为本次超时的结果。
         result.setResponseSnapshot(null);
         result.setScriptResult(null);
@@ -583,9 +567,9 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         TargetExecution target = null;
         Exception error = null;
         try {
-            target = executeTargetWithTimeout(run, result, item, deadline);
+            target = executeTargetWithTimeout(run, result, item, deadline, expected, invoked);
             phases.add(buildSuccessPhase("TARGET_EXECUTE", start, target.endTime));
-            Snapshot snapshot = buildSnapshot(target.response, api.sensitiveResultPathList());
+            Snapshot snapshot = buildSnapshot(target.response, api.getSensitiveResultPathList());
             result.setResponseSnapshot(snapshot.value);
             if (snapshot.truncated) {
                 addTruncatedField(result, "responseSnapshot");
@@ -622,26 +606,26 @@ public class SelfCheckServiceImpl implements SelfCheckService {
                 phases.add(buildErrorPhase("TARGET_EXECUTE", start, new Date(), ex.getClass().getSimpleName(), ex.getMessage(), result.getTraceId()));
             }
         } finally {
-            if (api.risk() == SelfCheckRisk.SELF_CLEANING) {
+            if (invoked.get() && api.getRisk() == SelfCheckRisk.SELF_CLEANING) {
                 result.setCleanupStatus(SelfCheckCleanupStatus.PENDING.name());
                 TargetExecution completed = target;
                 Exception failure = error;
                 if (config.cleanupAtEnd && !"DEBUG".equals(run.getTriggerType())) {
                     execution.cleanup.push(() -> {
-                        cleanItem(run, result, item, completed, start, failure, phases);
+                        cleanItem(run, result, item, completed, start, failure, phases, expected);
                         finishRunItem(result, phases, result.getStartTime());
                     });
                 } else {
-                    cleanItem(run, result, item, completed, start, failure, phases);
+                    cleanItem(run, result, item, completed, start, failure, phases, expected);
                 }
             }
         }
-        return target != null && SelfCheckPoller.shouldStop(api.stopPollingField(), target.response);
+        return target != null && SelfCheckPoller.shouldStop(api.getStopPollingField(), target.response);
     }
 
     /** 先验证所有映射再发布，禁止敏感路径被重命名后写入历史或下游请求。 */
     private void extractOutputs(SelfCheckStepConfig config, SelfCheckScriptContextVo context,
-                                SelfCheckRunItemVo result, SelfCheckApi api) {
+                                SelfCheckRunItemVo result, SelfCheckApiConfigVo api) {
         JSONObject output = new JSONObject();
         for (Map.Entry<String, String> entry : config.outputs.entrySet()) {
             String path = entry.getValue();
@@ -649,7 +633,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             if (context.getResponse() instanceof JSONObject) {
                 value = getPathValue((JSONObject) context.getResponse(), path);
             }
-            for (String sensitive : api.sensitiveResultPathList()) {
+            for (String sensitive : api.getSensitiveResultPathList()) {
                 String key = StringUtils.removeStart(sensitive, "$.");
                 if (path.equals(key) || path.startsWith(key + ".")) {
                     throw new ApiRuntimeException("禁止输出敏感字段");
@@ -679,10 +663,10 @@ public class SelfCheckServiceImpl implements SelfCheckService {
 
     /** 立即清理与场景结束清理使用相同的审计及失败处理。 */
     private void cleanItem(SelfCheckRunVo run, SelfCheckRunItemVo result, SelfCheckScenarioItemVo item,
-                           TargetExecution target, Date start, Throwable error, JSONArray phases) {
+                           TargetExecution target, Date start, Throwable error, JSONArray phases, SelfCheckApiTarget expected) {
         Date cleanupStart = new Date();
         try {
-            cleanupTarget(run, result, item, target, start, error);
+            cleanupTarget(run, result, item, target, start, error, expected);
             result.setCleanupStatus(SelfCheckCleanupStatus.SUCCEED.name());
             phases.add(buildSuccessPhase("CLEANUP", cleanupStart, new Date()));
         } catch (Exception ex) {
@@ -705,8 +689,9 @@ public class SelfCheckServiceImpl implements SelfCheckService {
 
     /** 在独立线程中执行目标，并在超时时等待目标实际退出后再返回。 */
     private TargetExecution executeTargetWithTimeout(SelfCheckRunVo runVo, SelfCheckRunItemVo runItemVo,
-                                                     SelfCheckScenarioItemVo itemVo, long deadline) throws Exception {
-        FutureTask<TargetExecution> task = new FutureTask<>(() -> invokeTarget(runVo, runItemVo, itemVo));
+                                                     SelfCheckScenarioItemVo itemVo, long deadline,
+                                                     SelfCheckApiTarget expected, AtomicBoolean invoked) throws Exception {
+        FutureTask<TargetExecution> task = new FutureTask<>(() -> invokeTarget(runVo, runItemVo, itemVo, expected, invoked));
         CountDownLatch workerFinishedLatch = new CountDownLatch(1);
         AtomicBoolean claimed = new AtomicBoolean();
         CachedThreadPool.execute(new NeatLogicThread("SELF-CHECK-TARGET-" + runItemVo.getId()) {
@@ -766,17 +751,27 @@ public class SelfCheckServiceImpl implements SelfCheckService {
 
     /** 调用已通过显式准入的内部对象型 API。 */
     private TargetExecution invokeTarget(SelfCheckRunVo runVo, SelfCheckRunItemVo runItemVo,
-                                         SelfCheckScenarioItemVo itemVo) throws Exception {
+                                         SelfCheckScenarioItemVo itemVo, SelfCheckApiTarget expected, AtomicBoolean invoked) throws Exception {
         Date startTime = new Date();
         SelfCheckContextVo contextVo = buildExecutionContext(runVo, runItemVo, itemVo, startTime);
         SelfCheckContextHolder.set(contextVo);
         try {
-            ApiTarget apiTarget = resolveApiTarget(itemVo.getApiToken());
+            SelfCheckApiTarget apiTarget = configService.resolve(itemVo.getApiToken());
+            // 排队或轮询期间配置可能变更，禁止复用旧风险策略调用新目标。
+            if (!Objects.equals(expected.config.getVersion(), apiTarget.config.getVersion())
+                    || !Objects.equals(expected.config.getHandler(), apiTarget.config.getHandler())
+                    || expected.component != apiTarget.component) {
+                throw new ApiRuntimeException("接口自检配置已变更，请重新核对后执行：{0}", itemVo.getApiToken());
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("目标调用已取消");
+            }
+            invoked.set(true);
             Object response = apiTarget.component.doService(apiTarget.apiVo, itemVo.getRequestParamObj(), null);
             Date endTime = new Date();
             contextVo.setResponse(response);
             contextVo.setTargetEndTime(endTime);
-            return new TargetExecution(response, startTime, endTime, apiTarget.annotation);
+            return new TargetExecution(response, startTime, endTime, expected);
         } catch (Exception ex) {
             contextVo.setException(ex);
             contextVo.setTargetEndTime(new Date());
@@ -789,8 +784,8 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     /** 执行写入型 API 的幂等清理契约。 */
     private void cleanupTarget(SelfCheckRunVo runVo, SelfCheckRunItemVo runItemVo,
                                SelfCheckScenarioItemVo itemVo, TargetExecution targetExecution,
-                               Date targetStartTime, Throwable targetException) {
-        ApiTarget apiTarget = resolveApiTarget(itemVo.getApiToken());
+                               Date targetStartTime, Throwable targetException, SelfCheckApiTarget apiTarget) {
+        // 即使执行期间关闭了自检，也必须通过原组件完成已启动操作的清理。
         if (!(apiTarget.component instanceof ISelfCheckCleanupApi)) {
             throw new ApiRuntimeException("写入型自检 API 未实现清理契约");
         }
@@ -817,48 +812,18 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         }
     }
 
-    /** 解析 API 并再次校验显式准入与清理契约。 */
-    private ApiTarget resolveApiTarget(String token) {
-        try {
-            ApiVo apiVo = null;
-            for (ApiVo activeApiVo : PrivateApiComponentFactory.getTenantActiveApiList()) {
-                if (Objects.equals(activeApiVo.getToken(), token)) {
-                    apiVo = activeApiVo;
-                    break;
-                }
-            }
-            if (apiVo == null) {
-                throw new ApiRuntimeException("自检 API 不存在、未加载或所属模块未激活：{0}", token);
-            }
-            IApiComponent component = PrivateApiComponentFactory.getComponentMap().get(apiVo.getHandler());
-            if (component == null) {
-                throw new ApiRuntimeException("自检 API 不是对象型接口：{0}", token);
-            }
-            SelfCheckApi annotation = AopUtils.getTargetClass(component).getAnnotation(SelfCheckApi.class);
-            if (annotation == null) {
-                throw new ApiRuntimeException("接口未通过自检准入：{0}", token);
-            }
-            if (annotation.risk() == SelfCheckRisk.SELF_CLEANING && !(component instanceof ISelfCheckCleanupApi)) {
-                throw new ApiRuntimeException("写入型自检 API 未实现清理契约：{0}", token);
-            }
-            return new ApiTarget(apiVo, component, annotation);
-        } catch (CloneNotSupportedException ex) {
-            throw new ApiRuntimeException(ex);
-        }
-    }
-
     /** 构造只包含 JSON 数据的受限脚本上下文。 */
     private SelfCheckScriptContextVo buildScriptContext(SelfCheckRunVo runVo, SelfCheckRunItemVo runItemVo,
                                                         SelfCheckScenarioItemVo itemVo, TargetExecution targetExecution) {
         SelfCheckScriptContextVo contextVo = new SelfCheckScriptContextVo();
         contextVo.setRequest(itemVo.getRequestParamObj());
         contextVo.setResponse(JSON.toJSON(targetExecution.response));
-        ApiTarget apiTarget = resolveApiTarget(itemVo.getApiToken());
+        SelfCheckApiTarget apiTarget = targetExecution.target;
         JSONObject target = new JSONObject();
         target.put("token", apiTarget.apiVo.getToken());
         target.put("name", apiTarget.apiVo.getName());
         target.put("moduleId", apiTarget.apiVo.getModuleId());
-        target.put("risk", apiTarget.annotation.risk().name());
+        target.put("risk", apiTarget.config.getRisk().name());
         contextVo.setTarget(target);
         JSONObject run = new JSONObject();
         run.put("runId", runVo.getId());
@@ -873,10 +838,8 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         List<String> sensitiveValueList = new ArrayList<>();
         collectSensitiveValues(itemVo.getRequestParamObj(), sensitiveValueList);
         collectSensitiveValues(targetExecution.response, sensitiveValueList);
-        if (targetExecution.selfCheckApi != null) {
-            collectPathValues(itemVo.getRequestParamObj(), targetExecution.selfCheckApi.sensitiveParamPathList(), sensitiveValueList);
-            collectPathValues(targetExecution.response, targetExecution.selfCheckApi.sensitiveResultPathList(), sensitiveValueList);
-        }
+        collectPathValues(itemVo.getRequestParamObj(), apiTarget.config.getSensitiveParamPathList(), sensitiveValueList);
+        collectPathValues(targetExecution.response, apiTarget.config.getSensitiveResultPathList(), sensitiveValueList);
         contextVo.setSensitiveValueList(sensitiveValueList);
         return contextVo;
     }
@@ -899,21 +862,20 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     }
 
     /** 从检查项配置创建不可变审计快照。 */
-    private SelfCheckRunItemVo createRunItem(SelfCheckRunVo runVo, SelfCheckScenarioItemVo itemVo) {
+    private SelfCheckRunItemVo createRunItem(SelfCheckRunVo runVo, SelfCheckScenarioItemVo itemVo, SelfCheckApiTarget apiTarget) {
         SelfCheckRunItemVo resultVo = new SelfCheckRunItemVo();
         resultVo.setRunId(runVo.getId());
         if (!Objects.equals(runVo.getTriggerType(), "DEBUG")) {
             resultVo.setScenarioItemId(itemVo.getId());
         }
         resultVo.setSort(itemVo.getSort());
-        ApiTarget apiTarget = resolveApiTarget(itemVo.getApiToken());
         resultVo.setApiToken(apiTarget.apiVo.getToken());
         resultVo.setItemName(apiTarget.getItemName());
         resultVo.setApiName(apiTarget.apiVo.getName());
-        resultVo.setApiRisk(apiTarget.annotation.risk().name());
+        resultVo.setApiRisk(apiTarget.config.getRisk().name());
         resultVo.setApiTimeout(itemVo.getApiTimeout());
         resultVo.setScriptTimeout(itemVo.getScriptTimeout());
-        String[] sensitivePathList = apiTarget.annotation.sensitiveParamPathList();
+        String[] sensitivePathList = apiTarget.config.getSensitiveParamPathList();
         Snapshot requestSnapshot = buildSnapshot(itemVo.getRequestParamObj(), sensitivePathList);
         resultVo.setRequestSnapshot(requestSnapshot.value);
         resultVo.setVerifyScript(itemVo.getVerifyScript());
@@ -1000,26 +962,29 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     }
 
     /** 预检条件脚本和执行策略，避免在发送真实消息后才发现下游配置错误。 */
-    private void validateStepConfig(SelfCheckScenarioItemVo item) {
-        ApiTarget target = resolveApiTarget(item.getApiToken());
+    private void validateStepConfig(SelfCheckScenarioItemVo item, SelfCheckApiTarget target) {
+        if (StringUtils.isBlank(item.getVerifyScript())) {
+            item.setVerifyScript(StringUtils.defaultIfBlank(target.config.getDefaultScript(), DEFAULT_VERIFY_SCRIPT));
+        }
         item.setName(target.getItemName());
-        SelfCheckStepConfig config = new SelfCheckStepConfig(item.getExecutionConfig(), target.annotation.risk());
+        SelfCheckStepConfig config = new SelfCheckStepConfig(item.getExecutionConfig(), target.config.getRisk());
         if (StringUtils.isNotBlank(config.conditionScript)
                 && !Boolean.TRUE.equals(selfCheckScriptService.validate(config.conditionScript).getValid())) {
             throw new ApiRuntimeException("步骤 {0} 的前置条件脚本无效", item.getName());
         }
     }
 
-    /** 启用场景前使用当前脚本引擎重新校验全部启用项。 */
-    private void validateActiveScripts(List<SelfCheckScenarioItemVo> itemList) {
+    /** 预检全部启用项并固定每个目标，避免同一接口在不同步骤使用不同版本。 */
+    private ScenarioExecution validateActiveScripts(List<SelfCheckScenarioItemVo> itemList) {
+        ScenarioExecution execution = new ScenarioExecution();
         if (CollectionUtils.isEmpty(itemList)) {
-            return;
+            return execution;
         }
         for (SelfCheckScenarioItemVo itemVo : itemList) {
             if (!Objects.equals(itemVo.getIsActive(), 1)) {
                 continue;
             }
-            validateStepConfig(itemVo);
+            validateStepConfig(itemVo, execution.targets.computeIfAbsent(itemVo.getApiToken(), configService::resolve));
             SelfCheckScriptResultVo validation = selfCheckScriptService.validate(itemVo.getVerifyScript());
             if (Boolean.TRUE.equals(validation.getValid())) {
                 itemVo.setIsScriptValid(1);
@@ -1028,35 +993,14 @@ public class SelfCheckServiceImpl implements SelfCheckService {
                 itemVo.setScriptDiagnosticList(JSON.toJSONString(validation.getDiagnosticList()));
             }
         }
+        return execution;
     }
 
     /** 将编排层未预期异常转换为可查询的检查项失败记录。 */
-    private void recordUnexpectedItemFailure(SelfCheckRunVo runVo, SelfCheckScenarioItemVo itemVo, Exception ex) {
+    private void recordUnexpectedItemFailure(SelfCheckRunVo runVo, SelfCheckScenarioItemVo itemVo, Exception ex, SelfCheckApiTarget apiTarget) {
         logger.error("功能自检检查项编排失败，runId={}，itemId={}", runVo.getId(), itemVo.getId(), ex);
-        SelfCheckRunItemVo failureVo = new SelfCheckRunItemVo();
-        failureVo.setRunId(runVo.getId());
-        if (!Objects.equals(runVo.getTriggerType(), "DEBUG")) {
-            failureVo.setScenarioItemId(itemVo.getId());
-        }
-        failureVo.setSort(itemVo.getSort());
-        ApiTarget apiTarget = resolveApiTarget(itemVo.getApiToken());
-        failureVo.setApiToken(apiTarget.apiVo.getToken());
-        failureVo.setItemName(apiTarget.getItemName());
-        failureVo.setApiName(apiTarget.apiVo.getName());
-        failureVo.setApiRisk(apiTarget.annotation.risk().name());
-        failureVo.setApiTimeout(itemVo.getApiTimeout());
-        failureVo.setScriptTimeout(itemVo.getScriptTimeout());
-        failureVo.setVerifyScript(itemVo.getVerifyScript());
-        Snapshot requestSnapshot = buildSnapshot(itemVo.getRequestParamObj(), apiTarget.annotation.sensitiveParamPathList());
-        failureVo.setRequestSnapshot(requestSnapshot.value);
-        JSONArray truncatedFieldList = new JSONArray();
-        if (requestSnapshot.truncated) {
-            truncatedFieldList.add("requestSnapshot");
-        }
-        failureVo.setTruncatedFieldList(truncatedFieldList.toJSONString());
+        SelfCheckRunItemVo failureVo = createRunItem(runVo, itemVo, apiTarget);
         failureVo.setStatus(SelfCheckRunItemStatus.TARGET_ERROR.name());
-        failureVo.setCleanupStatus(SelfCheckCleanupStatus.NOT_REQUIRED.name());
-        failureVo.setTraceId(UUID.randomUUID().toString());
         Date now = new Date();
         failureVo.setStartTime(now);
         failureVo.setEndTime(now);
@@ -1068,15 +1012,22 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     }
 
     /** 校验目标、超时和脚本配置并填充脚本诊断。 */
-    private void fillAndValidateItem(SelfCheckScenarioItemVo itemVo) {
+    private SelfCheckApiTarget fillAndValidateItem(SelfCheckScenarioItemVo itemVo) {
         if (itemVo.getIsActive() == null) {
             itemVo.setIsActive(1);
         }
-        if (StringUtils.isBlank(itemVo.getApiToken())
-                || StringUtils.isBlank(itemVo.getVerifyScript())) {
-            throw new ApiRuntimeException("API标识和验真脚本不能为空");
+        if (StringUtils.isBlank(itemVo.getApiToken())) {
+            throw new ApiRuntimeException("API标识不能为空");
         }
-        validateStepConfig(itemVo);
+        SelfCheckApiTarget target = null;
+        if (Objects.equals(itemVo.getIsActive(), 1)) {
+            target = configService.resolve(itemVo.getApiToken());
+            validateStepConfig(itemVo, target);
+        } else {
+            // 已下线接口仍允许停用并保存，重新启用时再完整校验。
+            itemVo.setVerifyScript(StringUtils.defaultIfBlank(itemVo.getVerifyScript(), DEFAULT_VERIFY_SCRIPT));
+            itemVo.setName(StringUtils.left(StringUtils.defaultIfBlank(itemVo.getName(), itemVo.getApiToken()), 100));
+        }
         itemVo.setScriptTimeout(normalizeTimeout(itemVo.getScriptTimeout(), DEFAULT_SCRIPT_TIMEOUT, MAX_SCRIPT_TIMEOUT));
         itemVo.setApiTimeout(normalizeTimeout(itemVo.getApiTimeout(), DEFAULT_API_TIMEOUT, MAX_API_TIMEOUT));
         SelfCheckScriptResultVo validation = selfCheckScriptService.validate(itemVo.getVerifyScript());
@@ -1086,6 +1037,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             itemVo.setIsScriptValid(0);
         }
         itemVo.setScriptDiagnosticList(JSON.toJSONString(validation.getDiagnosticList()));
+        return target;
     }
 
     /** 判断启用检查项中是否存在无效脚本。 */
@@ -1122,14 +1074,6 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         return Math.min(timeout, maxTimeout);
     }
 
-    /** 获取准入注解声明的响应敏感路径。 */
-    private String[] getSensitiveResultPathList(SelfCheckApi selfCheckApi) {
-        if (selfCheckApi == null) {
-            return new String[0];
-        }
-        return selfCheckApi.sensitiveResultPathList();
-    }
-
     /** 判断任一候选文本是否包含查询关键字。 */
     private boolean matches(String keyword, String... values) {
         if (StringUtils.isBlank(keyword)) {
@@ -1145,9 +1089,9 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     }
 
     /** 将分页后的 API 元数据转换为前端分组选择器需要的结构。 */
-    private JSONObject buildGroupedTargetResult(List<ApiTarget> targetList, int rowNum, int currentPage, int pageSize) {
+    private JSONObject buildGroupedTargetResult(List<SelfCheckApiTarget> targetList, int rowNum, int currentPage, int pageSize) {
         Map<String, JSONObject> groupMap = new LinkedHashMap<>();
-        for (ApiTarget target : targetList) {
+        for (SelfCheckApiTarget target : targetList) {
             ApiVo apiVo = target.apiVo;
             String moduleGroup = StringUtils.defaultIfBlank(apiVo.getModuleGroup(), apiVo.getModuleId());
             String moduleGroupName = StringUtils.defaultIfBlank(apiVo.getModuleGroupName(), moduleGroup);
@@ -1166,8 +1110,8 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             api.put("moduleId", apiVo.getModuleId());
             api.put("moduleGroup", moduleGroup);
             api.put("moduleGroupName", moduleGroupName);
-            api.put("risk", target.annotation.risk().name());
-            api.put("defaultScript", target.annotation.defaultScript());
+            api.put("risk", target.config.getRisk().name());
+            api.put("defaultScript", StringUtils.defaultIfBlank(target.config.getDefaultScript(), DEFAULT_VERIFY_SCRIPT));
             JSONObject help = target.component.help();
             JSONArray inputSchema = help.getJSONArray("input");
             if (inputSchema == null) {
@@ -1177,13 +1121,16 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             if (outputSchema == null) {
                 outputSchema = new JSONArray();
             }
-            if (StringUtils.isNotBlank(target.annotation.formConfig())) {
-                try {
-                    api.put("formConfig", loadFormConfig(target, inputSchema));
-                } catch (Exception ex) {
-                    // 独立配置损坏时保留 API 和 JSON 编辑能力，避免整个目标列表不可用。
-                    logger.error("自检表单配置无效，目标：{}", apiVo.getToken(), ex);
+            api.put("executionConfig", target.config.getExecutionConfig());
+            try {
+                JSONObject form = configService.buildFormConfig(target, inputSchema);
+                if (form != null) {
+                    // 兼容仍从表单读取默认执行策略的旧页面。
+                    form.put("executionConfig", JSON.parseObject(JSON.toJSONString(target.config.getExecutionConfig())));
+                    api.put("formConfig", form);
                 }
+            } catch (RuntimeException ex) {
+                logger.warn("自检表单配置失效，改用 JSON 编辑，目标：{}", apiVo.getToken(), ex);
             }
             api.put("inputSchema", inputSchema);
             api.put("outputSchema", outputSchema);
@@ -1200,50 +1147,6 @@ public class SelfCheckServiceImpl implements SelfCheckService {
             result.put("pageCount", (rowNum + pageSize - 1) / pageSize);
         }
         return result;
-    }
-
-    /** 只读取目标类声明的模块资源。必填、枚举选项及字段描述复用当前语言的 API 元数据。 */
-    private JSONObject loadFormConfig(ApiTarget target, JSONArray inputSchema) throws IOException {
-        Class<?> type = AopUtils.getTargetClass(target.component);
-        String path = target.annotation.formConfig();
-        JSONObject config;
-        try (InputStream stream = type.getResourceAsStream(path)) {
-            if (stream == null) {
-                throw new ApiRuntimeException("找不到自检表单资源 {0}", path);
-            }
-            config = JSON.parseObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
-        }
-        SelfCheckStepConfig.normalizePolling(config.getJSONObject("executionConfig"));
-        Map<String, JSONObject> inputs = new HashMap<>();
-        for (int i = 0; i < inputSchema.size(); i++) {
-            JSONObject input = inputSchema.getJSONObject(i);
-            inputs.put(input.getString("name"), input);
-        }
-        JSONArray fields = config.getJSONArray("fields");
-        if (CollectionUtils.isEmpty(fields)) {
-            throw new ApiRuntimeException("自检表单缺少字段配置");
-        }
-        for (int i = 0; i < fields.size(); i++) {
-            JSONObject field = fields.getJSONObject(i);
-            String name = field.getString("name");
-            JSONObject input = inputs.remove(name);
-            if (input == null) {
-                throw new ApiRuntimeException("自检表单字段未声明或重复：{0}", name);
-            }
-            if (input.getBooleanValue("isRequired")) {
-                field.put("required", true);
-            }
-            field.putIfAbsent("label", StringUtils.defaultIfBlank(input.getString("description"), name));
-            if (!field.containsKey("url") && !field.containsKey("dynamicUrl")
-                    && !field.containsKey("dataList") && input.containsKey("enumOptions")) {
-                // 同一响应同时包含参数说明和表单，独立复制以免序列化成引用路径。
-                field.put("dataList", JSON.parseArray(input.getString("enumOptions")));
-            }
-        }
-        if (!inputs.isEmpty()) {
-            throw new ApiRuntimeException("自检表单缺少接口参数：{0}", inputs.keySet());
-        }
-        return config;
     }
 
     /** 规范分页字段，限制用户传入的页大小。 */
@@ -1282,11 +1185,12 @@ public class SelfCheckServiceImpl implements SelfCheckService {
     /** 补充不持久化的 API 展示信息，API 下线时仍允许查看原 token。 */
     private void fillApiMetadata(SelfCheckScenarioItemVo itemVo) {
         try {
-            ApiTarget target = resolveApiTarget(itemVo.getApiToken());
+            SelfCheckApiTarget target = configService.resolve(itemVo.getApiToken());
             itemVo.setApiName(target.apiVo.getName());
-            itemVo.setApiRisk(target.annotation.risk().name());
+            itemVo.setApiRisk(target.config.getRisk().name());
         } catch (Exception ex) {
             itemVo.setApiName(itemVo.getApiToken());
+            itemVo.setApiRisk(null);
         }
     }
 
@@ -1296,7 +1200,7 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         redactSensitiveKeys(jsonValue);
         if (sensitivePathList != null) {
             for (String path : sensitivePathList) {
-                redactPath(jsonValue, path);
+                visitSensitivePath(jsonValue, StringUtils.removeStart(path, "$.").split("\\."), 0, null);
             }
         }
         String text = JSON.toJSONString(jsonValue);
@@ -1350,17 +1254,14 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         }
     }
 
-    /** 按准入注解路径收集敏感值。 */
+    /** 按自检配置路径收集敏感值。 */
     private void collectPathValues(Object value, String[] pathList, List<String> sensitiveValueList) {
-        Object jsonValue = JSON.toJSON(value);
-        if (!(jsonValue instanceof JSONObject) || pathList == null) {
+        if (pathList == null || pathList.length == 0) {
             return;
         }
+        Object jsonValue = JSON.toJSON(value);
         for (String path : pathList) {
-            Object pathValue = getPathValue((JSONObject) jsonValue, path);
-            if (pathValue != null) {
-                sensitiveValueList.add(String.valueOf(pathValue));
-            }
+            visitSensitivePath(jsonValue, StringUtils.removeStart(path, "$.").split("\\."), 0, sensitiveValueList);
         }
     }
 
@@ -1384,26 +1285,26 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         return current;
     }
 
-    /** 遮蔽点号分隔 JSON 路径对应的值。 */
-    private void redactPath(Object value, String path) {
-        if (!(value instanceof JSONObject) || StringUtils.isBlank(path)) {
-            return;
-        }
-        String normalized = path;
-        if (normalized.startsWith("$.")) {
-            normalized = normalized.substring(2);
-        }
-        String[] parts = normalized.split("\\.");
-        JSONObject current = (JSONObject) value;
-        for (int i = 0; i < parts.length - 1; i++) {
-            Object child = current.get(parts[i]);
-            if (!(child instanceof JSONObject)) {
+    /** 按接口元数据的字段路径遍历数组中的每一项，收集脚本敏感值或遮蔽快照副本。 */
+    private void visitSensitivePath(Object value, String[] parts, int index, List<String> sensitiveValues) {
+        if (value instanceof JSONArray) {
+            for (Object row : (JSONArray) value) {
+                visitSensitivePath(row, parts, index, sensitiveValues);
+            }
+        } else if (value instanceof JSONObject && index < parts.length) {
+            JSONObject row = (JSONObject) value;
+            String key = parts[index];
+            Object child = row.get(key);
+            if (child == null) {
                 return;
             }
-            current = (JSONObject) child;
-        }
-        if (parts.length > 0 && current.containsKey(parts[parts.length - 1])) {
-            current.put(parts[parts.length - 1], "******");
+            if (index + 1 < parts.length) {
+                visitSensitivePath(child, parts, index + 1, sensitiveValues);
+            } else if (sensitiveValues == null) {
+                row.put(key, "******");
+            } else {
+                sensitiveValues.add(String.valueOf(child));
+            }
         }
     }
 
@@ -1415,34 +1316,17 @@ public class SelfCheckServiceImpl implements SelfCheckService {
         return value.substring(0, maxLength) + "...[已截断]";
     }
 
-    private static class ApiTarget {
-        private final ApiVo apiVo;
-        private final IApiComponent component;
-        private final SelfCheckApi annotation;
-
-        /** 兼容原检查项名称和执行快照的 100 字符限制，完整名称由 apiName 展示。 */
-        private String getItemName() {
-            return StringUtils.left(StringUtils.defaultIfBlank(apiVo.getName(), apiVo.getToken()), 100);
-        }
-
-        private ApiTarget(ApiVo apiVo, IApiComponent component, SelfCheckApi annotation) {
-            this.apiVo = apiVo;
-            this.component = component;
-            this.annotation = annotation;
-        }
-    }
-
     private static class TargetExecution {
         private final Object response;
         private final Date startTime;
         private final Date endTime;
-        private final SelfCheckApi selfCheckApi;
+        private final SelfCheckApiTarget target;
 
-        private TargetExecution(Object response, Date startTime, Date endTime, SelfCheckApi selfCheckApi) {
+        private TargetExecution(Object response, Date startTime, Date endTime, SelfCheckApiTarget target) {
             this.response = response;
             this.startTime = startTime;
             this.endTime = endTime;
-            this.selfCheckApi = selfCheckApi;
+            this.target = target;
         }
     }
 
