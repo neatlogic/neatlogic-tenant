@@ -12,6 +12,7 @@ package neatlogic.module.tenant.api.user;
 
 import com.alibaba.fastjson.JSONObject;
 import neatlogic.framework.auth.core.AuthAction;
+import neatlogic.framework.auth.label.ADMIN;
 import neatlogic.framework.auth.label.USER_MODIFY;
 import neatlogic.framework.common.constvalue.ApiParamType;
 import neatlogic.framework.dao.mapper.UserMapper;
@@ -32,7 +33,7 @@ import javax.annotation.Resource;
 import java.util.List;
 
 @Service
-@AuthAction(action = USER_MODIFY.class)
+@AuthAction(action = ADMIN.class)
 @OperationType(type = OperationTypeEnum.UPDATE)
 public class BatchEncryptionUserPhoneApi extends PrivateApiComponentBase {
 
