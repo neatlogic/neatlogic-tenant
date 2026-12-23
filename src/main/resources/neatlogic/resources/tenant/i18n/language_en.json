@@ -192,9 +192,6 @@
         }
       }
     },
-    "searchchangelogauditlistapi": {
-      "getname": "Query the list of database change records"
-    },
     "searchchangelogversionapi": {
       "getname": "Query Change Version Log List",
       "output": {
@@ -417,9 +414,6 @@
     "activehomepageapi": {
       "getname": "Activate homepage configuration information"
     },
-    "capturethreadsnapshotapi": {
-      "getname": "Capture and analyze thread snapshot"
-    },
     "deletehomepageapi": {
       "getname": "Delete homepage configuration information"
     },
@@ -427,12 +421,7 @@
       "getname": "Get homepage configuration information"
     },
     "getsqlexplainapi": {
-      "databasename": "Actual execution database name",
-      "datasourcekey": "SQL execution datasource key",
-      "datasourcenotfound": "Datasource \"{0}\" does not exist or has been unloaded. Please collect the SQL again.",
-      "getname": "Get SQL Execution Plan",
-      "includeplanjson": "Include JSON execution plan",
-      "planjson": "JSON execution plan"
+      "datasourcenotfound": "Datasource \"{0}\" does not exist or has been unloaded. Please collect the SQL again."
     },
     "getusersessionqueueinfoapi": {
       "getname": "Retrieve user session queue information"
@@ -445,21 +434,6 @@
     },
     "savehomepageapi": {
       "getname": "Save homepage configuration information"
-    },
-    "searchsqlauditapi": {
-      "getname": "Time consumption for obtaining SQL"
-    },
-    "togglesqlinterceptorapi": {
-      "getname": "Control System SQL Tracking",
-      "input": {
-        "param": {
-          "desc": "Need to count SQL URLs based on HTTP requests, where * represents all URLs"
-        }
-      }
-    },
-    "updatesqlauditmodeapi": {
-      "getname": "Update SQL audit save mode",
-      "savemode": "Save mode: recent retains the latest records, slowest retains the slowest records"
     }
   },
   "nmtai": {
@@ -501,20 +475,11 @@
     }
   },
   "nmtal": {
-    "exportlogfileapi": {
-      "getname": "Export Log File"
-    },
     "exportloginauditapi": {
       "getname": "Export login record list"
     },
     "getlicenseapi": {
       "getname": "Obtaining License Information"
-    },
-    "getlogcontentapi": {
-      "getname": "Retrieve the content of the application log file"
-    },
-    "getlogfilenamelistapi": {
-      "getname": "Get a list of application log file names"
     },
     "getloggerstatusapi": {
       "getname": "Query log status"
@@ -524,9 +489,6 @@
     },
     "updatelicenseexpiredateapi": {
       "getname": "Modify license expiration date"
-    },
-    "updateloggerlevelapi": {
-      "getname": "Modify log level"
     }
   },
   "nmtam": {
@@ -761,12 +723,6 @@
     }
   },
   "nmtas": {
-    "deleteserverapi": {
-      "getname": "Delete a stopped server node"
-    },
-    "getserverlistapi": {
-      "getname": "Obtain a list of server information"
-    },
     "jobclassgetapi": {
       "getname": "Obtain timed job component information"
     },
@@ -807,9 +763,6 @@
           }
         }
       }
-    },
-    "saveserverapi": {
-      "getname": "Save server information"
     },
     "scheduler": {
       "job": {
@@ -1216,7 +1169,6 @@
       "matrixuuid": "Matrix uuid",
       "notifypolicydefaulttemplateinfo": "Notification default template information",
       "savetopic": "Save Message Queue Theme",
-      "serveripport": "server address",
       "togglemqtopicisactive": "Update message queue topic activation status"
     },
     "tenant": {
