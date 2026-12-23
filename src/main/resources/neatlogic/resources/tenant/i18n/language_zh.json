@@ -62,10 +62,6 @@
     }
   },
   "nmta": {
-    "selfcheckconfig": {
-      "custom": "自定义",
-      "factory": "系统定义"
-    },
     "apimanagegetapi": {
       "config": "接口配置信息",
       "getname": "获取接口配置信息",
