@@ -34,7 +34,8 @@ public class LoadDocumentOnlineOutsideWarApi extends PrivateApiComponentBase {
     @Description(desc = "nmtad.loaddocumentonlineoutsidewarapi.getname")
     @Override
     public Object myDoService(JSONObject paramObj) throws Exception {
-        return DocumentOnlineManager.LoadDocumentsOutsideWar();
+        // 指定加载外置文档时禁止回退，保留外置文档加载异常。
+        return DocumentOnlineManager.LoadDocumentsOutsideWar(false);
     }
 
     @Override

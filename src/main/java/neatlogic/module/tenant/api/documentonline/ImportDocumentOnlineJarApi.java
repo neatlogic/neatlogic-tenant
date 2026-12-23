@@ -77,7 +77,8 @@ public class ImportDocumentOnlineJarApi extends PrivateBinaryStreamApiComponentB
             }
         }
         long startTime = System.currentTimeMillis();
-        JSONObject resultObj = DocumentOnlineManager.LoadDocumentsOutsideWar();
+        // 导入失败时直接报错，避免回退到内置文档后继续通知其他节点。
+        JSONObject resultObj = DocumentOnlineManager.LoadDocumentsOutsideWar(false);
         resultObj.put("timeCost", (System.currentTimeMillis() - startTime));
         if (MapUtils.isNotEmpty(resultObj)) {
             List<String> messageList = new ArrayList<>();
