@@ -1,0 +1,12 @@
+{
+  "content": [
+    {
+      "type": "功能优化",
+      "detail": [
+        {
+          "msg": "优化引用列表查询接口（dependency/list），新增 dependencyHandler2CountMap 返回字段，展示各依赖处理器对应的引用数量，便于定位异常引用来源。"
+        }
+      ]
+    }
+  ]
+}

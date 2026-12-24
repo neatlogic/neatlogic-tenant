@@ -34,6 +34,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 通用的查询引用列表接口
@@ -88,7 +89,8 @@ public class DependencyListApi extends PrivateApiComponentBase {
     })
     @Output({
             @Param(explode = BasePageVo.class),
-            @Param(name = "list", explode = ValueTextVo[].class, desc = "引用列表")
+            @Param(name = "list", explode = DependencyInfoVo[].class, desc = "引用列表"),
+            @Param(name = "dependencyHandler2CountMap", type = ApiParamType.JSONOBJECT, desc = "按处理器名称汇总的原始引用数，包含未能解析为明细的引用")
     })
     @Description(desc = "查询引用列表")
     @Override
@@ -111,8 +113,9 @@ public class DependencyListApi extends PrivateApiComponentBase {
         }
         BasePageVo basePageVo = JSON.toJavaObject(jsonObj, BasePageVo.class);
         JSONObject resultObj = new JSONObject();
+        Map<String, Integer> dependencyHandler2CountMap = DependencyManager.getDependencyCountMap(calleeType, callee);
+        int rowNum = dependencyHandler2CountMap.values().stream().mapToInt(Integer::intValue).sum();
         int pageCount = 0;
-        int rowNum = DependencyManager.getDependencyCount(calleeType, callee);
         if (rowNum > 0) {
             pageCount = PageUtil.getPageCount(rowNum, basePageVo.getPageSize());
             List<DependencyInfoVo> list = DependencyManager.getDependencyList(calleeType, callee, basePageVo);
@@ -124,6 +127,7 @@ public class DependencyListApi extends PrivateApiComponentBase {
         resultObj.put("pageSize", basePageVo.getPageSize());
         resultObj.put("pageCount", pageCount);
         resultObj.put("rowNum", rowNum);
+        resultObj.put("dependencyHandler2CountMap", dependencyHandler2CountMap);
         return resultObj;
     }
 }
