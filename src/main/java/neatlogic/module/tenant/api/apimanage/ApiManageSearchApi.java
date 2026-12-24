@@ -160,8 +160,9 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
         }
 
         // 先按租户的有效配置过滤，再计算分页总数。不可配置的接口不参加是、否筛选。
-        Map<String, SelfCheckApiConfigVo> configs = configService.listConfigMap();
-        Integer isSelfCheck = jsonObj.getInteger("isSelfCheck");
+        boolean selfCheckAvailable = ramApiMap.containsKey("apimanage/selfcheck/get");
+        Map<String, SelfCheckApiConfigVo> configs = selfCheckAvailable ? configService.listConfigMap() : Collections.emptyMap();
+        Integer isSelfCheck = selfCheckAvailable ? jsonObj.getInteger("isSelfCheck") : null;
         if (isSelfCheck != null) {
             boolean enabled = isSelfCheck == 1;
             allTokenSet.removeIf(token -> configService.disabledReason(ramApiMap.get(token), dbApiMap.get(token)) != null
@@ -220,23 +221,25 @@ public class ApiManageSearchApi extends PrivateApiComponentBase {
                 api.setVisitTimes(visitTimesMap.getOrDefault(token, 0));
                 // 租户配置只写入本次响应，避免污染全局注册的 API。
                 JSONObject row = (JSONObject) JSON.toJSON(api);
-                ApiVo registered = ramApiMap.get(token);
-                SelfCheckApiConfigVo config = configs.get(token);
-                String reason = configService.disabledReason(registered, dbApiMap.get(token));
-                row.put("supportSelfCheck", reason == null);
-                row.put("selfCheckDisabledReason", reason);
-                if (reason == null && configService.isEnabled(registered, config)) {
-                    row.put("isSelfCheck", 1);
-                } else {
-                    row.put("isSelfCheck", 0);
-                }
-                String mode = configService.getMode(registered, config);
-                row.put("configMode", mode);
-                row.put("hasDefaultConfig", SelfCheckApiConfigVo.DEFAULT.equals(configService.getMode(registered, null)));
-                if (SelfCheckApiConfigVo.DEFAULT.equals(mode)) {
-                    row.put("configModeText", $.t("nmta.selfcheckconfig.factory"));
-                } else if (SelfCheckApiConfigVo.CUSTOM.equals(mode)) {
-                    row.put("configModeText", $.t("nmta.selfcheckconfig.custom"));
+                if (selfCheckAvailable) {
+                    ApiVo registered = ramApiMap.get(token);
+                    SelfCheckApiConfigVo config = configs.get(token);
+                    String reason = configService.disabledReason(registered, dbApiMap.get(token));
+                    row.put("supportSelfCheck", reason == null);
+                    row.put("selfCheckDisabledReason", reason);
+                    if (reason == null && configService.isEnabled(registered, config)) {
+                        row.put("isSelfCheck", 1);
+                    } else {
+                        row.put("isSelfCheck", 0);
+                    }
+                    String mode = configService.getMode(registered, config);
+                    row.put("configMode", mode);
+                    row.put("hasDefaultConfig", SelfCheckApiConfigVo.DEFAULT.equals(configService.getMode(registered, null)));
+                    if (SelfCheckApiConfigVo.DEFAULT.equals(mode)) {
+                        row.put("configModeText", $.t("nmta.selfcheckconfig.factory"));
+                    } else if (SelfCheckApiConfigVo.CUSTOM.equals(mode)) {
+                        row.put("configModeText", $.t("nmta.selfcheckconfig.custom"));
+                    }
                 }
                 apiList.add(row);
             }

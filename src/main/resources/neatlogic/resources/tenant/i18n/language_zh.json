@@ -62,10 +62,6 @@
     }
   },
   "nmta": {
-    "selfcheckconfig": {
-      "custom": "自定义",
-      "factory": "系统定义"
-    },
     "apimanagegetapi": {
       "config": "接口配置信息",
       "getname": "获取接口配置信息",
@@ -191,9 +187,6 @@
           "version": "版本日志"
         }
       }
-    },
-    "searchchangelogauditlistapi": {
-      "getname": "查询数据库变更记录列表"
     },
     "searchchangelogversionapi": {
       "getname": "查询变更版本日志列表",
@@ -417,9 +410,6 @@
     "activehomepageapi": {
       "getname": "激活默认首页配置信息"
     },
-    "capturethreadsnapshotapi": {
-      "getname": "采集并分析线程快照"
-    },
     "deletehomepageapi": {
       "getname": "删除默认首页配置信息"
     },
@@ -427,12 +417,7 @@
       "getname": "获取默认首页配置信息"
     },
     "getsqlexplainapi": {
-      "databasename": "实际执行数据库名称",
-      "datasourcekey": "执行 SQL 的数据源标识",
-      "datasourcenotfound": "数据源“{0}”不存在或已卸载，请重新采集 SQL",
-      "getname": "获取SQL执行计划",
-      "includeplanjson": "是否获取 JSON 执行计划",
-      "planjson": "JSON 执行计划"
+      "datasourcenotfound": "数据源“{0}”不存在或已卸载，请重新采集 SQL"
     },
     "getusersessionqueueinfoapi": {
       "getname": "获取用户会话队列信息"
@@ -445,21 +430,6 @@
     },
     "savehomepageapi": {
       "getname": "保存默认首页配置信息"
-    },
-    "searchsqlauditapi": {
-      "getname": "获取SQL耗时"
-    },
-    "togglesqlinterceptorapi": {
-      "getname": "控制系统SQL追踪",
-      "input": {
-        "param": {
-          "desc": "需要按HTTP请求统计SQL的URL，*代表全部URL"
-        }
-      }
-    },
-    "updatesqlauditmodeapi": {
-      "getname": "更新SQL审计保存模式",
-      "savemode": "保存模式：recent 保留最近记录，slowest 保留耗时最长记录"
     }
   },
   "nmtai": {
@@ -501,20 +471,11 @@
     }
   },
   "nmtal": {
-    "exportlogfileapi": {
-      "getname": "导出日志文件"
-    },
     "exportloginauditapi": {
       "getname": "导出登录记录列表"
     },
     "getlicenseapi": {
       "getname": "获取许可信息"
-    },
-    "getlogcontentapi": {
-      "getname": "获取应用日志文件内容"
-    },
-    "getlogfilenamelistapi": {
-      "getname": "获取应用日志文件名称列表"
     },
     "getloggerstatusapi": {
       "getname": "查询日志状态"
@@ -524,9 +485,6 @@
     },
     "updatelicenseexpiredateapi": {
       "getname": "修改许可截止日期"
-    },
-    "updateloggerlevelapi": {
-      "getname": "修改日志级别"
     }
   },
   "nmtam": {
@@ -761,12 +719,6 @@
     }
   },
   "nmtas": {
-    "deleteserverapi": {
-      "getname": "删除停机服务器节点"
-    },
-    "getserverlistapi": {
-      "getname": "获取服务器信息列表"
-    },
     "jobclassgetapi": {
       "getname": "获取定时作业组件信息"
     },
@@ -807,9 +759,6 @@
           }
         }
       }
-    },
-    "saveserverapi": {
-      "getname": "保存服务器信息"
     },
     "scheduler": {
       "job": {
@@ -1216,7 +1165,6 @@
       "matrixuuid": "矩阵uuid",
       "notifypolicydefaulttemplateinfo": "通知默认模板信息",
       "savetopic": "保存消息队列主题",
-      "serveripport": "服务器地址",
       "togglemqtopicisactive": "更新消息队列主题激活状态"
     },
     "tenant": {
