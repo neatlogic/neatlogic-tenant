@@ -48,12 +48,12 @@ public class DownloadClasspathImageApi extends PrivateBinaryStreamApiComponentBa
 
     @Override
     public String getName() {
-        return "图片下载接口";
+        return "在线文档图片下载接口";
     }
 
     @Override
     public ApiAnonymousAccessSupportEnum supportAnonymousAccess() {
-        return ApiAnonymousAccessSupportEnum.ANONYMOUS_ACCESS_WITHOUT_ENCRYPTION;
+        return ApiAnonymousAccessSupportEnum.ANONYMOUS_ACCESS_WITH_ENCRYPTION;
     }
 
     @Override
@@ -63,17 +63,20 @@ public class DownloadClasspathImageApi extends PrivateBinaryStreamApiComponentBa
 
     @CacheControl(cacheControlType = CacheControlType.MAXAGE, maxAge = 30000)
     @Input({@Param(name = "filePath", type = ApiParamType.STRING, desc = "文件路径", isRequired = true)})
-    @Description(desc = "图片下载接口")
+    @Description(desc = "在线文档图片下载接口")
     @Override
     public Object myDoService(JSONObject paramObj, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String filePath = paramObj.getString("filePath");
-
+        if (!filePath.startsWith("neatlogic/resources/documentonline")) {
+            throw new DocumentOnlineNotFoundException(filePath);
+        }
         ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         org.springframework.core.io.Resource resource = resolver.getResource("classpath:" + filePath);
         if (!resource.exists()) {
             throw new DocumentOnlineNotFoundException(filePath);
         }
-
+        System.out.println("resource.getURL() = " + resource.getURL());
+        System.out.println("resource.getURI() = " + resource.getURI());
         String tenantUuid = TenantContext.get().getTenantUuid();
         if (StringUtils.isBlank(tenantUuid)) {
             throw new NoTenantException();
