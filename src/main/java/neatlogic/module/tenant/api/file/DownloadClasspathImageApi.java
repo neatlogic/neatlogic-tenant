@@ -75,8 +75,6 @@ public class DownloadClasspathImageApi extends PrivateBinaryStreamApiComponentBa
         if (!resource.exists()) {
             throw new DocumentOnlineNotFoundException(filePath);
         }
-        System.out.println("resource.getURL() = " + resource.getURL());
-        System.out.println("resource.getURI() = " + resource.getURI());
         String tenantUuid = TenantContext.get().getTenantUuid();
         if (StringUtils.isBlank(tenantUuid)) {
             throw new NoTenantException();
