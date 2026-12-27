@@ -54,7 +54,7 @@ public class DownloadClasspathImageApi extends PrivateBinaryStreamApiComponentBa
 
     @Override
     public ApiAnonymousAccessSupportEnum supportAnonymousAccess() {
-        return ApiAnonymousAccessSupportEnum.ANONYMOUS_ACCESS_WITHOUT_ENCRYPTION;
+        return ApiAnonymousAccessSupportEnum.ANONYMOUS_ACCESS_WITH_ENCRYPTION;
     }
 
     @Override
@@ -69,6 +69,9 @@ public class DownloadClasspathImageApi extends PrivateBinaryStreamApiComponentBa
     @Override
     public Object myDoService(JSONObject paramObj, HttpServletRequest request, HttpServletResponse response) throws Exception {
         String filePath = paramObj.getString("filePath");
+        if (!filePath.startsWith("neatlogic/resources/documentonline")) {
+            throw new DocumentOnlineNotFoundException(filePath);
+        }
         String locationPattern = DocumentOnlineManager.getResourceLocationPatternByFilePath(filePath);
         ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         Resource resource = resolver.getResource(locationPattern);
