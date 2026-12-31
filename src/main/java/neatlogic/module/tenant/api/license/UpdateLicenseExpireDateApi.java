@@ -68,8 +68,6 @@ public class UpdateLicenseExpireDateApi extends PrivateApiComponentBase {
         if (Objects.equals(LocalConfig.getConfigSource(), LocalConfig.ConfigSource.LOCAL)) {
             //重新获取本地配置
             LocalConfig.loadLocalConfigProperties();
-//            Properties prop = LocalConfig.loadProperties();
-//            Config.loadLocalOrNacosProperties(prop);
         }
         Map<String, Long> licenseModulePolicyMap = new HashMap<>();
         LicenseVo licenseVo = LicenseUtil.deLicense(Config.LICENSE(), Config.LICENSE_PK());
