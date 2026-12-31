@@ -65,11 +65,9 @@ public class UpdateLicenseExpireDateApi extends PrivateApiComponentBase {
     @Override
     public Object myDoService(JSONObject jsonObj) throws Exception {
         int isPassive = jsonObj.getIntValue("isPassive");
-        if (!Objects.equals(LocalConfig.getConfigSource(), LocalConfig.ConfigSource.NACOS)) {
+        if (Objects.equals(LocalConfig.getConfigSource(), LocalConfig.ConfigSource.LOCAL)) {
             //重新获取本地配置
-            Properties prop = new Properties();
-            LocalConfig.loadProperties(prop);
-            Config.loadLocalOrNacosProperties(prop);
+            LocalConfig.loadLocalConfigProperties();
         }
         Map<String, Long> licenseModulePolicyMap = new HashMap<>();
         LicenseVo licenseVo = LicenseUtil.deLicense(Config.LICENSE(), Config.LICENSE_PK());
