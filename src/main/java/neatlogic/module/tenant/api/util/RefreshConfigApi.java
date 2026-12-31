@@ -34,7 +34,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
-@Service
+//@Service
 @AuthAction(action = ADMIN.class)
 @OperationType(type = OperationTypeEnum.SEARCH)
 public class RefreshConfigApi extends PrivateApiComponentBase {
@@ -53,30 +53,29 @@ public class RefreshConfigApi extends PrivateApiComponentBase {
     @Override
     public Object myDoService(JSONObject paramObj) throws Exception {
         JSONObject resultObj = new JSONObject();
-        Integer serverId = paramObj.getInteger("serverId");
-        if (serverId == null) {
-            serverId = Config.SCHEDULE_SERVER_ID;
-        }
-        if (Objects.equals(serverId, Config.SCHEDULE_SERVER_ID)) {
-            Properties prop = new Properties();
-            LocalConfig.loadProperties(prop);
-            Config.loadLocalOrNacosProperties(prop);
-            if (Objects.equals(LocalConfig.ConfigSource.NACOS,LocalConfig.getConfigSource())) {
-                resultObj.put("数据来源", "Nacos");
-            } else {
-                resultObj.put("数据来源", "config.properties");
-            }
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (Map.Entry<Object, Object> entry : prop.entrySet()) {
-                map.put(entry.getKey().toString(), entry.getValue());
-            }
-            Map<String, Object> sortedMap = map.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (e1, e2) -> e1, LinkedHashMap::new));
-            resultObj.put("config", sortedMap);
-            resultObj.put("serverId", serverId);
-        } else {
-            return serverService.postOtherServerApi(paramObj, serverId);
-        }
+//        Integer serverId = paramObj.getInteger("serverId");
+//        if (serverId == null) {
+//            serverId = Config.SCHEDULE_SERVER_ID;
+//        }
+//        if (Objects.equals(serverId, Config.SCHEDULE_SERVER_ID)) {
+//            Properties prop = LocalConfig.loadProperties();
+//            Config.loadLocalOrNacosProperties(prop);
+//            if (Objects.equals(LocalConfig.ConfigSource.NACOS,LocalConfig.getConfigSource())) {
+//                resultObj.put("数据来源", "Nacos");
+//            } else {
+//                resultObj.put("数据来源", "config.properties");
+//            }
+//            Map<String, Object> map = new LinkedHashMap<>();
+//            for (Map.Entry<Object, Object> entry : prop.entrySet()) {
+//                map.put(entry.getKey().toString(), entry.getValue());
+//            }
+//            Map<String, Object> sortedMap = map.entrySet().stream().sorted(Map.Entry.comparingByKey())
+//                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (e1, e2) -> e1, LinkedHashMap::new));
+//            resultObj.put("config", sortedMap);
+//            resultObj.put("serverId", serverId);
+//        } else {
+//            return serverService.postOtherServerApi(paramObj, serverId);
+//        }
         return resultObj;
     }
 
